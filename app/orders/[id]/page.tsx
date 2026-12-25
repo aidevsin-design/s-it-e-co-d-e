@@ -4,6 +4,7 @@ import { SiteFooter } from "@/components/footer/SiteFooter";
 import { SiteHeader } from "@/components/header/SiteHeader";
 import { OrderDetail } from "@/components/orders/OrderDetail";
 import { getCurrentUser } from "@/lib/auth/users";
+import { getOrderDeliverablesForActor } from "@/lib/deliverables/service";
 import { getOrderByIdForUser } from "@/lib/repositories/orders";
 
 export const dynamic = "force-dynamic";
@@ -39,10 +40,12 @@ export default async function OrderDetailPage({ params }: Props) {
   const order = await getOrderByIdForUser(decoded, user.id);
   if (!order) notFound();
 
+  const deliveries = await getOrderDeliverablesForActor(order.id, { userId: user.id, admin: false });
+
   return (
     <>
       <SiteHeader />
-      <OrderDetail order={order} />
+      <OrderDetail order={order} deliverables={deliveries?.deliverables ?? []} />
       <SiteFooter />
     </>
   );

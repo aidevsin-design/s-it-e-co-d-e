@@ -374,3 +374,30 @@ export type PaymentAvailability = {
   /** دلیل غیرفعال بودن؛ اگر درگاه فعال باشد null است. */
   reason: string | null;
 };
+
+export type DeliverableType = "file" | "license" | "service";
+
+export type DeliverableStatus = "pending" | "available" | "delivered" | "revoked";
+
+/** محتوای قابل تحویل یک قلم سفارش پس از پرداخت موفق (فایل/لایسنس/سرویس). */
+export type Deliverable = {
+  id: string;
+  orderId: string;
+  productId: string | null;
+  type: DeliverableType;
+  status: DeliverableStatus;
+  title: string;
+  filePath: string | null;
+  licenseKey: string | null;
+  serviceNote: string | null;
+  expiresAt: string | null;
+  deliveredAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+/** نمای تحویل‌شونده به کاربر: فقط برای فایل در دسترس لینک موقت امضاشده دارد. */
+export type DeliverableView = Deliverable & {
+  downloadUrl: string | null;
+  downloadExpiresAt: string | null;
+};

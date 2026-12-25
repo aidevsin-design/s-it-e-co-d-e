@@ -1,3 +1,4 @@
+import { createDeliverablesForOrder } from "@/lib/repositories/deliverables";
 import { recordAudit } from "@/lib/repositories/audit";
 import { getOrderById, getOrderByIdForUser } from "@/lib/repositories/orders";
 import {
@@ -220,6 +221,15 @@ export async function handlePaymentWebhook(
   const result = await applyPaymentEvent(event);
 
   if (result.processed && result.intent && result.order) {
+    if (event.type === "payment.paid") {
+      try {
+        // پس از پرداخت موفق، ردیف‌های تحویل (فایل/لایسنس/سرویس) در وضعیت «در انتظار» ساخته می‌شوند.
+        await createDeliverablesForOrder(result.order.id);
+      } catch (error) {
+        console.error("[payments] failed to create deliverables for paid order", error);
+      }
+    }
+
     await recordAudit({
       actorId: null,
       action: event.type,

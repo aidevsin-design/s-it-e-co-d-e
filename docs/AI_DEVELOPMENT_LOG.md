@@ -171,3 +171,47 @@
 
 ### تصمیم اجرای بعدی
 افزودن E2E Playwright برای مسیر «ورود → سبد → ثبت سفارش → سفارش‌های من → مدیریت/لغو» و سپس تحویل امن فایل/لایسنس/فاکتور (ادامه فاز ۲)؛ یا اتصال adapter واقعی درگاه با تنظیمات محیطی و UI پرداخت، یا شروع فاز ۳ (فروشندگان) بر اساس اولویت کسب‌وکار.
+
+## اجرای 5 — 2026-12-25
+
+### هدف
+پایه تحویل امن فاز ۲: مدل `deliverables`، ساخت idempotent پس از پرداخت موفق، لینک دانلود موقت امضاشده (HMAC-SHA256 + انقضا)، API مالک/ادمین/دانلود با کنترل دسترسی و Audit Log، و نمایش تحویل‌ها در صفحه جزئیات سفارش — بدون UI آپلود واقعی و بدون فعال‌کردن پرداخت.
+
+### شواهد بررسی
+- baseline این نوبت: working tree روی commit `1e1e3b9` بود و تست‌های موجود ۷ فایل/۱۰۹ تست PASS بودند.
+- بررسی مدل سفارش/پرداخت (`lib/repositories/orders.ts`، `lib/payments/service.ts`)، Route Handlerهای موجود، `lib/types.ts`، `components/orders/OrderDetail.tsx` و داده seed محصولات (delivery نوع `file`/`license`/`service`).
+
+### تغییرات انجام‌شده
+1. **Migration `0005_deliverables_foundation`**
+   - `lib/db/migrations.ts`: جدول `deliverables` با نوع `file/license/service`، وضعیت `pending/available/delivered/revoked`، فیلدهای `file_path/license_key/service_note/expires_at/delivered_at`، ایندکس order/status و یکتایی `(order_id, product_id, type)`.
+2. **دامنه تحویل**
+   - `lib/types.ts`: انواع `DeliverableType/Status/Deliverable/DeliverableView`.
+   - `lib/deliverables/signed-url.ts`: امضای HMAC-SHA256 با `DOWNLOAD_SIGNING_SECRET` (در production الزامی)، TTL پیش‌فرض ۱ ساعت، بررسی ثابت‌زمان و انقضا.
+   - `lib/repositories/deliverables.ts`: `createDeliverablesForOrder` (فقط سفارش `paid`، idempotent)، list/get/attach/revoke/markDelivered با خطای دامنه `DeliverableWriteError`.
+   - `lib/deliverables/service.ts`: نمای امن برای مالک/ادمین (پنهان‌کردن `filePath` خام و محتوای غیرقابل‌نمایش)، دانلود امن با بررسی امضا/انقضا/وضعیت تحویل/وضعیت سفارش و resolve مسیر داخل `DELIVERABLES_ROOT` (جلوگیری از traversal)، self-heal idempotent هنگام خواندن سفارش paid.
+   - `lib/validation/deliverable.ts`: Zod برای `attach/revoke`.
+3. **API و UI**
+   - `GET /api/orders/[id]/deliverables` (مالک/ادمین)، `GET /api/deliverables/[id]/download?expires&token=` (لینک موقت امضاشده، Audit `deliverable.download`)، `PATCH /api/admin/deliverables/[id]` (ادمین + Origin + Audit).
+   - `lib/payments/service.ts`: پس از `payment.paid` اعمال‌شده، ساخت deliverableها به‌صورت best-effort/idempotent.
+   - `app/orders/[id]/page.tsx` و `components/orders/OrderDetail.tsx`: بخش «تحویل و دانلود» با نمایش وضعیت، لینک دانلود موقت، reveal/copy کلید لایسنس و توضیح سرویس؛ پیام صادقانه برای موارد pending.
+   - `lib/i18n.ts` و `app/catalog.css`: کلیدهای دوزبانه و استایل deliverables.
+4. **پیکربندی/تست/مستندات**
+   - `.env.example`: `DELIVERABLES_ROOT` و `DOWNLOAD_SIGNING_SECRET`.
+   - `tests/deliverables.test.ts` (۷ تست). به‌روزرسانی `README.md` و `docs/*`.
+
+### نتایج تست پس از تغییر
+- `npm.cmd run typecheck` PASS
+- `npm.cmd run lint` PASS
+- `npm.cmd run test` PASS (8 فایل، 116 تست)
+- `npm.cmd run build` PASS (مسیرهای deliverables در خروجی دیده شدند)
+- `npm.cmd run db:migrate` روی `.data/pglite` PASS (`0005_deliverables_foundation` اعمال شد)
+- HTTP smoke deliverables روی build تولیدی PASS (۱۵/۱۵ بررسی؛ DB/فایل موقت، لینک امضاشده، tamper/revoke/ownership)
+
+### مشکلات/ریسک‌های باز
+- محتوای واقعی فایل/لایسنس هنوز توسط مدیر/سیستم منبع attach می‌شود؛ UI آپلود فایل و اتصال خودکار منبع واقعی وجود ندارد.
+- دانلود لینک‌محور است (بدون نیاز به نشست) و این طراحی عمداً برای لینک موقت انتخاب شده؛ افشای لینک تا زمان انقضا یعنی دسترسی به فایل.
+- revoke/refund خودکار و فاکتور رسمی پیاده نشده‌اند.
+- درگاه واقعی پرداخت همچنان غیرفعال است (`PAYMENT_PROVIDER=disabled`)؛ CI workflow هنوز اجرای واقعی GitHub Actions ندارد؛ E2E Playwright وجود ندارد.
+
+### تصمیم اجرای بعدی
+UI/جریان ادمین برای attach/revoke deliverable (و در صورت نیاز آپلود امن فایل به `DELIVERABLES_ROOT`)، سپس فاکتور/رسید و اتصال adapter واقعی پرداخت + UI پرداخت؛ یا E2E Playwright برای مسیر خرید/سفارش.

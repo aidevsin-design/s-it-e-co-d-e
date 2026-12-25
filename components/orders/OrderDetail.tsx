@@ -1,10 +1,22 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
-import { CreditCard, ReceiptText, ShieldCheck } from "lucide-react";
+import {
+  Check,
+  Copy,
+  CreditCard,
+  Download,
+  Eye,
+  EyeOff,
+  KeyRound,
+  PackageCheck,
+  ReceiptText,
+  ShieldCheck,
+} from "lucide-react";
 import { useStore } from "@/components/providers/StoreContext";
 import { cn, formatNumber, pick } from "@/lib/utils";
-import type { Order } from "@/lib/types";
+import type { DeliverableStatus, DeliverableView, Order } from "@/lib/types";
 import { formatOrderDate, orderStatusKey } from "./order-utils";
 
 function deliveryLabel(kind: string, t: ReturnType<typeof useStore>["t"]): string {
@@ -14,9 +26,112 @@ function deliveryLabel(kind: string, t: ReturnType<typeof useStore>["t"]): strin
   return kind;
 }
 
-export function OrderDetail({ order }: { order: Order }) {
+const DELIVERABLE_STATUS_KEYS = {
+  pending: "orders.deliverable.status.pending",
+  available: "orders.deliverable.status.available",
+  delivered: "orders.deliverable.status.delivered",
+  revoked: "orders.deliverable.status.revoked",
+} as const satisfies Record<DeliverableStatus, string>;
+
+function DeliverableBody({ item }: { item: DeliverableView }) {
+  const { t } = useStore();
+  const [revealed, setRevealed] = useState(false);
+  const [copied, setCopied] = useState(false);
+
+  if (item.status === "revoked") {
+    return <p className="s-deliverable-note">{t("orders.deliverable.revokedNote")}</p>;
+  }
+  if (item.status === "pending") {
+    return <p className="s-deliverable-note">{t("orders.deliverable.pendingNote")}</p>;
+  }
+
+  if (item.type === "file") {
+    if (!item.downloadUrl) {
+      return <p className="s-deliverable-note">{t("orders.deliverable.pendingNote")}</p>;
+    }
+    return (
+      <div className="s-deliverable-body">
+        <div className="s-deliverable-actions">
+          <a className="s-btn s-btn--primary" href={item.downloadUrl}>
+            <Download size={16} aria-hidden="true" />
+            {t("orders.deliverable.download")}
+          </a>
+        </div>
+        <p className="s-deliverable-note">{t("orders.deliverable.downloadHint")}</p>
+      </div>
+    );
+  }
+
+  if (item.type === "license") {
+    if (!item.licenseKey) {
+      return <p className="s-deliverable-note">{t("orders.deliverable.pendingNote")}</p>;
+    }
+    const copyKey = async () => {
+      try {
+        await navigator.clipboard.writeText(item.licenseKey ?? "");
+        setCopied(true);
+        window.setTimeout(() => setCopied(false), 2000);
+      } catch {
+        /* کپی ناموفق؛ کلید همچنان قابل مشاهده است */
+      }
+    };
+    return (
+      <div className="s-deliverable-body">
+        <div className="s-deliverable-license-head">
+          <KeyRound size={15} aria-hidden="true" />
+          <span>{t("orders.deliverable.licenseKey")}</span>
+        </div>
+        {revealed ? (
+          <div className="s-deliverable-key-row">
+            <code className="s-deliverable-key" dir="ltr">
+              {item.licenseKey}
+            </code>
+            <button type="button" className="s-deliverable-copy" onClick={copyKey}>
+              {copied ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
+              {copied ? t("orders.deliverable.copied") : t("orders.deliverable.copy")}
+            </button>
+          </div>
+        ) : (
+          <p className="s-deliverable-note">••••-••••-••••-••••</p>
+        )}
+        <div className="s-deliverable-actions">
+          <button
+            type="button"
+            className="s-btn s-btn--ghost"
+            aria-expanded={revealed}
+            onClick={() => setRevealed((prev) => !prev)}
+          >
+            {revealed ? <EyeOff size={16} aria-hidden="true" /> : <Eye size={16} aria-hidden="true" />}
+            {revealed ? t("orders.deliverable.hide") : t("orders.deliverable.reveal")}
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (!item.serviceNote) {
+    return <p className="s-deliverable-note">{t("orders.deliverable.pendingNote")}</p>;
+  }
+  return (
+    <div className="s-deliverable-body">
+      <div className="s-deliverable-license-head">
+        <span>{t("orders.deliverable.serviceNote")}</span>
+      </div>
+      <p className="s-deliverable-service-note">{item.serviceNote}</p>
+    </div>
+  );
+}
+
+export function OrderDetail({
+  order,
+  deliverables = [],
+}: {
+  order: Order;
+  deliverables?: DeliverableView[];
+}) {
   const { lang, t, formatPrice } = useStore();
   const isPendingPayment = order.status === "pending_payment";
+  const showDeliverables = order.status === "paid" || deliverables.length > 0;
 
   return (
     <main className="s-orders-page">
@@ -117,6 +232,36 @@ export function OrderDetail({ order }: { order: Order }) {
             )}
           </aside>
         </div>
+
+        {showDeliverables && (
+          <section className="s-order-panel s-order-deliverables" aria-labelledby="order-deliverables-title">
+            <h2 id="order-deliverables-title">
+              <PackageCheck size={18} aria-hidden="true" />
+              {t("orders.deliverablesTitle")}
+            </h2>
+            <p className="s-order-deliverables-note">{t("orders.deliverablesNote")}</p>
+            {deliverables.length === 0 ? (
+              <p className="s-deliverable-note">{t("orders.deliverablesEmpty")}</p>
+            ) : (
+              <ul className="s-deliverable-list">
+                {deliverables.map((item) => (
+                  <li key={item.id} className={cn("s-deliverable", `is-${item.status}`)}>
+                    <div className="s-deliverable-head">
+                      <div className="s-deliverable-title-row">
+                        <strong className="s-deliverable-title">{item.title}</strong>
+                        <span className="s-deliverable-type">{deliveryLabel(item.type, t)}</span>
+                      </div>
+                      <span className={cn("s-deliverable-status", `is-${item.status}`)}>
+                        {t(DELIVERABLE_STATUS_KEYS[item.status])}
+                      </span>
+                    </div>
+                    <DeliverableBody item={item} />
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        )}
 
         {isPendingPayment && (
           <div className="s-order-notice" role="status">

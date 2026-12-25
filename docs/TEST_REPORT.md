@@ -1,5 +1,47 @@
 # Test Report
 
+## اجرای 5 — 2026-12-25
+
+### محیط
+- OS: Windows (win32)
+- Node: v22.21.0 / npm (lockfile موجود)
+- Command runner: `npm.cmd` (PowerShell)
+- DB تست: PGlite حافظه‌ای (`memory://`)؛ smoke: build تولیدی + PGlite فایل موقت + ریشه فایل تحویل موقت
+
+### نتایج
+- `npm.cmd run typecheck` ✅ PASS
+- `npm.cmd run lint` ✅ PASS
+- `npm.cmd run test` ✅ PASS
+  - Test Files: 8 passed (8)
+  - Tests: 116 passed (116)
+  - Duration: 45.90s
+- `npm.cmd run build` ✅ PASS (Next.js 16.5.3 Turbopack؛ مسیرهای جدید `/api/orders/[id]/deliverables`، `/api/deliverables/[id]/download`، `/api/admin/deliverables/[id]` در خروجی build دیده شدند)
+- `npm.cmd run db:migrate` روی `.data/pglite` ✅ PASS (migration `0005_deliverables_foundation` اعمال شد)
+- HTTP smoke تحویل روی `next start` تولیدی (پورت 3109، DB موقت، `DELIVERABLES_ROOT` موقت) ✅ PASS — ۱۵/۱۵ بررسی:
+  - login خریدار، `401` برای مهمان روی لیست تحویل، `200` برای مالک با deliverableهای `file/license` در حالت `available`
+  - لینک دانلود امضاشده فقط برای فایل در دسترس برگردانده شد و `filePath` خام افشا نشد؛ کلید لایسنس فقط برای مورد لایسنس برگشت
+  - دانلود با لینک امضاشده بدون نشست کاربر `200` با بدنه فایل و هدرهای `Content-Disposition`/`Cache-Control`/`X-Content-Type-Options`
+  - توکن دستکاری‌شده `400` (`DOWNLOAD_TOKEN_INVALID`)
+  - فروشنده غیرمالک `404`، مدیر `200`
+  - revoke ادمین با Origin نامعتبر `403`، revoke معتبر `200`
+  - دانلود پس از revoke `410` (`DELIVERABLE_REVOKED`) و نمای خریدار بدون لینک/کلید/مسیر
+
+### تغییرات تست این اجرا
+- اضافه شد: `tests/deliverables.test.ts` (۷ تست):
+  - ساخت deliverable برای سفارش پرداخت‌نشده رد می‌شود (`409 ORDER_NOT_PAID`)؛ برای سفارش `paid` idempotent است و نوع‌ها از `delivery` قلم سفارش ساخته می‌شوند
+  - امضای HMAC لینک دانلود معتبر/دستکاری/انقضا
+  - API لیست تحویل: `401` مهمان، `403/404` دسترسی نامعتبر، `200` مالک/ادمین، عدم افشای `filePath` خام، نمایش لینک/کلید فقط پس از attach
+  - API ادمین `PATCH`: auth/RBAC/Origin/بدنه نامعتبر/شناسه ناموجود
+  - دانلود: موفق با لینک موقت، Audit `deliverable.download`، تغییر وضعیت به `delivered`، رد توکن دستکاری‌شده/بدون توکن/منقضی، رد دانلود نوع غیر فایل، فایل غایب `404`
+  - revoke و مسیر ناامن (`../`) و سفارش غیرپرداخت‌شده (`403 ORDER_NOT_PAID`) دانلود را مسدود می‌کنند؛ پس از revoke لینک/کلید افشا نمی‌شود
+  - یکپارچه‌سازی پرداخت: بعد از `payment.paid` (provider شبیه‌ساز) deliverableهای `pending` ساخته می‌شوند
+
+### تست‌های اجرا نشده / شکاف
+- UI آپلود فایل/مدیریت محتوای deliverable در پنل ادمین وجود ندارد؛ attach از API تست شده است.
+- اتصال خودکار منبع واقعی فایل/لایسنس و فاکتور رسمی پیاده نشده است.
+- E2E مرورگر (Playwright) اجرا نشد.
+- CI workflow اضافه شده اما اجرای واقعی آن روی GitHub Actions هنوز بررسی نشده.
+
 ## اجرای 4 — 2026-12-25
 
 ### محیط

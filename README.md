@@ -59,13 +59,13 @@ npm.cmd run start
 - **محافظت `PUT /api/header-config`**: فقط مدیر (۴۰۱/۴۰۳)، بررسی Origin/JSON Content-Type، سقف واقعی ۶۰۰KB بدنه، کنترل تعارض خوش‌بینانه با `meta.updatedAt` (پاسخ ۴۰۹) و ثبت Audit Log.
 - **اعتبارسنجی ورودی**: همه ورودی‌های API با Zod (`loginSchema`، `signupSchema`، `productCreateSchema`، `productUpdateSchema`، `orderCreateSchema`، `orderCancelSchema`) اعتبارسنجی می‌شوند؛ `readJsonBody` بدنه را به‌صورت استریم با سقف واقعی بایت و UTF-8 سخت‌گیرانه می‌خواند و `readRawBody` برای webhookها همان بدنه خام را بدون تغییر و با سقف ۶۴KB برمی‌گرداند.
 - **اعتبارسنجی لینک‌ها**: `sanitizeHref`/`safeHref` فقط مسیر نسبی `/...`، `#...`، `?...`، `http(s)`، `mailto` و `tel` را می‌پذیرد و `javascript:`، `data:`، `vbscript:`، `//...`، `\` و کاراکترهای کنترلی را در `normalizeHeaderConfig` حذف می‌کند.
-- **Audit Log**: ورود/خروج/ثبت‌نام، ورود ناموفق، تغییرات هدر و محصولات و رویدادهای سفارش (`order.create`، `order.cancel`) و پرداخت (`payment.intent_created`، `payment.paid`، `payment.failed`، `payment.cancelled`) در جدول `audit_logs` ثبت می‌شود.
+- **Audit Log**: ورود/خروج/ثبت‌نام، ورود ناموفق، تغییرات هدر و محصولات و رویدادهای سفارش (`order.create`، `order.cancel`)، پرداخت (`payment.intent_created`، `payment.paid`، `payment.failed`، `payment.cancelled`) و تحویل (`deliverable.attach`، `deliverable.revoke`، `deliverable.download`) در جدول `audit_logs` ثبت می‌شود.
 - **پشتیبان‌گیری هدر**: قبل از هر نوشتن، نسخه پشتیبان زمان‌دار در `data/backups/` ساخته می‌شود (حداکثر ۲۰ نسخه)، نوشتن با صف + فایل موقت + `rename` اتمیک انجام می‌شود.
 - **CSRF**: بررسی `Origin` در همه متدهای تغییردهنده + `Content-Type: application/json` و `credentials: "same-origin"` در فراخوانی‌های کلاینت.
 
 ## مرحله یک — فروشگاه واقعی (انجام‌شده)
 
-- **پایگاه‌داده**: لایه `lib/db` با درایور دوگانه `pg` (وقتی `DATABASE_URL` هست) و `@electric-sql/pglite` (پیش‌فرض توسعه/تست). جدول‌ها: `users`, `sessions`, `seller_profiles`, `categories`, `products`, `orders`, `order_items`, `payment_intents`, `payment_events`, `audit_logs` با ایندکس‌ها و migration نسخه‌دار (`lib/db/migrations.ts` شامل `0001_phase0_phase1_core`، `0002_orders_foundation`، `0003_orders_tracking` و `0004_payments_foundation`).
+- **پایگاه‌داده**: لایه `lib/db` با درایور دوگانه `pg` (وقتی `DATABASE_URL` هست) و `@electric-sql/pglite` (پیش‌فرض توسعه/تست). جدول‌ها: `users`, `sessions`, `seller_profiles`, `categories`, `products`, `orders`, `order_items`, `payment_intents`, `payment_events`, `deliverables`, `audit_logs` با ایندکس‌ها و migration نسخه‌دار (`lib/db/migrations.ts` شامل `0001_phase0_phase1_core` تا `0005_deliverables_foundation`).
 - **کاتالوگ واقعی**: محصولات و دسته‌بندی‌ها از دیتابیس خوانده می‌شوند و از طریق `RootLayout`/`StoreProvider` در دسترس کلاینت‌اند؛ فقط محصولات `published` در فروشگاه نمایش داده می‌شوند.
 - **صفحات عمومی**:
   - `/products` — جستجو (`q`)، دسته‌بندی (`cat`)، مرتب‌سازی (`sort`: featured, newest, popular, rating, price-asc, price-desc)، محدوده قیمت (`min`/`max`) و صفحه‌بندی (`page`) با `pageSize=12`
@@ -87,8 +87,12 @@ npm.cmd run start
   - `GET /api/admin/orders` (مدیر؛ فیلتر `status` و `limit`)، `PATCH /api/admin/orders/[id]` (مدیر؛ فعلاً فقط لغو سفارش در انتظار پرداخت با `status: "cancelled"`)
   - `GET /api/orders/[id]/payment` (صاحب سفارش یا مدیر: وضعیت درگاه و آخرین تراکنش)، `POST /api/orders/[id]/payment` (صاحب سفارش؛ تا فعال‌شدن درگاه واقعی صادقانه `503` با کد `PAYMENT_DISABLED` و بدون ساخت تراکنش)
   - `POST /api/payments/webhook/[provider]` (server-to-server؛ درگاه ناشناخته `404` و درگاه غیرفعال `503`؛ درگاه فعال باید امضای بدنه خام را تأیید کند)
+  - `GET /api/orders/[id]/deliverables` (صاحب سفارش یا مدیر: فهرست تحویل‌ها؛ لینک دانلود موقت امضاشده فقط برای فایل‌های در دسترس)
+  - `GET /api/deliverables/[id]/download?expires=&token=` (لینک موقت امضاشده/HMAC؛ بدون نشست کاربر؛ امضا/انقضا/وضعیت سفارش و تحویل بررسی می‌شود و فایل از `DELIVERABLES_ROOT` با جلوگیری از traversal استریم می‌شود)
+  - `PATCH /api/admin/deliverables/[id]` (مدیر؛ `action: "attach"|"revoke"` + مسیر فایل/کلید لایسنس/توضیح سرویس؛ با Origin + Audit Log)
 - **ثبت سفارش (فاز ۲)**: با دکمه «ادامه فرآیند خرید» در سبد، سفارش با قیمت/نام/تحویل خوانده‌شده از دیتابیس (نه کلاینت) و اسنپ‌شات اقلام در `order_items` ثبت می‌شود؛ فقط محصولات `published` پذیرفته می‌شوند، آیتم‌های تکراری ادغام و تعداد ۱ تا ۲۰ محدود می‌شود و وضعیت اولیه `pending_payment` است. هر سفارش شماره پیگیری خوانا و یکتا (`KD-001001` به بعد) می‌گیرد و `orders_count` کاربر و Audit Log (`order.create`) به‌روزرسانی می‌شود. سبد برای هر تلاش خرید یک `idempotencyKey` می‌فرستد تا خطای شبکه یا تلاش دوباره سفارش تکراری نسازد؛ تکرار همان کلید همان سفارش را با پاسخ `200` و `replayed: true` برمی‌گرداند (بدون Audit Log تکراری). پس از ثبت موفق، سبد خالی و کاربر به `/orders/[id]` هدایت می‌شود.
 - **پایه پرداخت (فاز ۲، عمداً غیرفعال)**: قرارداد adapter در `lib/payments/provider.ts` و registry درگاه‌ها فقط provider غیرفعال (`disabled`) را دارد؛ `PAYMENT_PROVIDER` تنظیم‌نشده یا ناشناخته هم به همان `disabled` برمی‌گردد. جدول‌های `payment_intents` (حداکثر یک تراکنش `pending` برای هر سفارش، یکتایی `(provider, provider_reference)`) و `payment_events` (یکتایی `(provider, event_id)` برای idempotency) در migration `0004_payments_foundation` اضافه شده‌اند. سرویس `lib/payments/service.ts` چرخه کامل «ساخت تراکنش → رویداد `payment.paid/failed/cancelled` → به‌روزرسانی idempotent سفارش و Audit Log» را پوشش می‌دهد؛ `payment.paid` فقط با رویداد تأییدشده و مبلغ/ارز هم‌خوان، سفارش `pending_payment` را `paid` می‌کند. در محیط عمومی هیچ adapter فعالی ثبت نشده؛ بنابراین `POST /api/orders/[id]/payment` همیشه `503` می‌دهد، `webhook` درگاه غیرفعال `503` است و هیچ سفارشی از مسیر عمومی `paid` نمی‌شود. تست‌ها این چرخه را با provider شبیه‌سازِ تزریق‌شده در سطح سرویس بررسی می‌کنند (نه از طریق API عمومی). لغو سفارش توسط مدیر، تراکنش `pending` آن را هم لغو می‌کند. سفارش‌ها در وضعیت «در انتظار پرداخت» می‌مانند و صفحه سفارش صراحتاً می‌گوید پرداخت آنلاین هنوز فعال نشده است. داده‌های دمو/اعلان جعلی برای کاربران واقعی نمایش داده نمی‌شوند و فقط در پیش‌نمایش زنده پنل هدر (`isPreview`) کاربرد دارند.
+- **پایه تحویل امن (فاز ۲)**: migration `0005_deliverables_foundation` جدول `deliverables` را اضافه می‌کند (نوع `file`/`license`/`service`، وضعیت `pending`/`available`/`delivered`/`revoked`، مسیر فایل/کلید لایسنس/توضیح سرویس). پس از `payment.paid` (و همچنین به‌صورت idempotent/خودترمیم در زمان خواندن سفارش پرداخت‌شده) برای هر قلم سفارش ردیف‌های تحویل در وضعیت `pending` ساخته می‌شوند. مدیر محتوا را از API ادمین attach می‌کند؛ لینک دانلود فایل با HMAC-SHA256 و انقضای موقت امضا می‌شود (`DOWNLOAD_SIGNING_SECRET` در production الزامی)، دانلود از `DELIVERABLES_ROOT` با جلوگیری از path traversal استریم می‌شود و مالکیت/وضعیت سفارش/وضعیت تحویل بررسی می‌شود. کلید لایسنس و توضیح سرویس فقط در حالت در دسترس/تحویل‌شده نمایش داده می‌شوند. **هنوز UI آپلود فایل و اتصال خودکار منبع لایسنس/دانلود واقعی وجود ندارد**؛ محتوای واقعی باید توسط مدیر/سیستم منبع متصل شود.
 
 ## تست و کیفیت کد
 
@@ -111,8 +115,9 @@ npm.cmd run build       # build تولیدی Next.js
 - `api-security.test.ts` — Route Handlerها با mock کوکی: ورود/ثبت‌نام/خروج/me، محدودیت ۱۰ تلاش ناموفق، RBAC روی هدر و محصولات، CSRF، Audit Log، چرخه کامل CRUD از API
 - `orders.test.ts` — ساخت سفارش با قیمت سمت سرور و اسنپ‌شات، شماره پیگیری یکتا، رد محصول ناموجود/منتشرنشده، idempotency (سطح repository و API بدون سفارش/Audit تکراری)، لغو مدیر فقط برای `pending_payment` (۴۰۹ برای لغو دوباره)، RBAC و فیلتر API سفارش‌های ادمین، جداسازی دسترسی سفارش‌ها (مالک/دیگران/مدیر)، CSRF و Audit Log ثبت/لغو سفارش
 - `payments.test.ts` — غیرفعال‌بودن پیش‌فرض درگاه و پاسخ صادقانه `503`/`404` در API وضعیت/شروع پرداخت و webhook، عدم ساخت تراکنش یا Audit جعلی، و چرخه کامل با provider شبیه‌ساز: ساخت/بازاستفاده تراکنش `pending`، تأیید امضا، رد مبلغ/ارز ناهمخوان یا ارجاع ناشناخته، `paid` شدن idempotent سفارش با Audit یک‌بار، بی‌اثر بودن تکرار/رویداد دیگر، `failed`/`cancelled` و تلاش تازه، و لغو تراکنش در انتظار هنگام لغو سفارش
+- `deliverables.test.ts` — ساخت idempotent تحویل‌های `pending` پس از سفارش `paid`، امضای/انقضای لینک دانلود HMAC، RBAC فهرست تحویل، attach/revoke ادمین با Origin/Audit، دانلود امن فقط با لینک موقت معتبر، رد توکن دستکاری‌شده/منقضی/مسیر ناامن/سفارش غیرپرداخت‌شده/تحویل لغوشده، و ساخت تحویل پس از webhook پرداخت موفق (provider شبیه‌ساز)
 
-در مجموع ۷ فایل و ۱۰۹ تست Vitest عبور می‌کنند.
+در مجموع ۸ فایل و ۱۱۶ تست Vitest عبور می‌کنند.
 
 ## ساختار مهم
 
@@ -127,8 +132,9 @@ npm.cmd run build       # build تولیدی Next.js
 - `lib/auth/` — رمز عبور (`password.ts`)، کاربران/نشست/کوکی (`users.ts`)، guardها (`guard.ts`)
 - `lib/http/api.ts` — پاسخ‌های JSON، خطاها، محدودیت/خواندن بدنه JSON و خام، بررسی Origin
 - `lib/payments/` — قرارداد adapter و registry درگاه (`provider.ts`؛ پیش‌فرض `disabled`) و سرویس چرخه پرداخت/webhook (`service.ts`)
-- `lib/repositories/` — کوئری‌های کاتالوگ (`catalog.ts`)، سفارش‌ها (`orders.ts`)، پرداخت‌ها (`payments.ts`) و Audit Log (`audit.ts`)
-- `lib/validation/` — اسکیماهای Zod (`auth.ts`, `product.ts`, `order.ts`)
+- `lib/deliverables/` — لینک دانلود موقت امضاشده (`signed-url.ts`) و سرویس دسترسی/دانلود امن (`service.ts`)
+- `lib/repositories/` — کوئری‌های کاتالوگ (`catalog.ts`)، سفارش‌ها (`orders.ts`)، پرداخت‌ها (`payments.ts`)، تحویل‌ها (`deliverables.ts`) و Audit Log (`audit.ts`)
+- `lib/validation/` — اسکیماهای Zod (`auth.ts`, `product.ts`, `order.ts`, `deliverable.ts`)
 - `lib/header-store.ts`, `lib/normalize.ts`, `lib/default-config.ts` — ذخیره‌سازی فایل JSON هدر، نرمال‌سازی امن و کانفیگ پیش‌فرض
 - `scripts/db-seed.ts` — اسکریپت migration/seed
 - `.github/workflows/ci.yml` — CI برای typecheck/lint/test/build
@@ -140,4 +146,5 @@ npm.cmd run build       # build تولیدی Next.js
 - `COOKIE_SECURE=true` را پشت HTTPS قرار دهید (پیش‌فرض بر اساس پروتکل درخواست تشخیص داده می‌شود).
 - فایل `data/header-config.json` و `data/backups/` را روی دیسک پایدار نگه دارید (در git نادیده گرفته شده‌اند).
 - درگاه پرداخت عمداً غیرفعال است (`PAYMENT_PROVIDER=disabled`)؛ برای فعال‌سازی واقعی باید یک adapter منطبق با `PaymentProvider` پیاده‌سازی و در registry ثبت شود، متغیرهای محیطی درگاه و کلید امضای webhook تنظیم شوند و UI دکمه پرداخت را به `POST /api/orders/[id]/payment` متصل کند. تا آن زمان هیچ پرداخت واقعی یا شبیه‌سازی‌شده‌ای از مسیر عمومی انجام نمی‌شود.
-- فازهای بعدی: اتصال درگاه پرداخت واقعی و UI پرداخت، تحویل فایل/لایسنس و فاکتور رسمی (ادامه فاز ۲)، پنل و ثبت‌نام فروشندگان چندگانه (فاز ۳) و E2E/مانیتورینگ (فاز ۴). ثبت سفارش، idempotency، تاریخچه/جزئیات سفارش مشتری، مدیریت/لغو سفارش‌ها و پایه adapter پرداخت اکنون آماده است.
+- تحویل امن به‌صورت پایه آماده است اما «خودکار کامل» نیست: ردیف deliverable پس از پرداخت موفق ساخته می‌شود، ولی محتوای واقعی (فایل/کلید/توضیح سرویس) باید توسط مدیر از API متصل شود؛ UI آپلود فایل، اتصال منبع لایسنس/دانلود واقعی و فاکتور رسمی هنوز پیاده نشده‌اند.
+- فازهای بعدی: اتصال درگاه واقعی + UI پرداخت، تکمیل تحویل (آپلود/مدیریت محتوا، صدور فاکتور/رسید، لینک دانلود در UI ادمین)، پنل و ثبت‌نام فروشندگان چندگانه (فاز ۳) و E2E/مانیتورینگ (فاز ۴).

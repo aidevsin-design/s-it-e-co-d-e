@@ -224,4 +224,29 @@ export const MIGRATIONS: Migration[] = [
       CREATE INDEX IF NOT EXISTS payment_events_order_idx ON payment_events (order_id);
     `,
   },
+  {
+    id: "0005_deliverables_foundation",
+    sql: /* sql */ `
+      CREATE TABLE IF NOT EXISTS deliverables (
+        id TEXT PRIMARY KEY,
+        order_id TEXT NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+        product_id TEXT REFERENCES products(id) ON DELETE SET NULL,
+        type TEXT NOT NULL CHECK (type IN ('file', 'license', 'service')),
+        status TEXT NOT NULL DEFAULT 'pending'
+          CHECK (status IN ('pending', 'available', 'delivered', 'revoked')),
+        title TEXT NOT NULL,
+        file_path TEXT,
+        license_key TEXT,
+        service_note TEXT,
+        expires_at TIMESTAMPTZ,
+        delivered_at TIMESTAMPTZ,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS deliverables_order_id_idx ON deliverables (order_id);
+      CREATE INDEX IF NOT EXISTS deliverables_status_idx ON deliverables (status);
+      CREATE UNIQUE INDEX IF NOT EXISTS deliverables_order_product_type_uq
+        ON deliverables (order_id, product_id, type);
+    `,
+  },
 ];
