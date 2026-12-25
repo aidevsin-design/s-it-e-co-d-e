@@ -1,0 +1,40 @@
+{
+  "name": "kodra-header-platform",
+  "version": "1.0.0",
+  "private": true,
+  "description": "پلتفرم هدر فوق‌پیشرفته و قابل مدیریت کدرا — بازار اسکریپت، ربات و API",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "db:migrate": "tsx scripts/db-seed.ts --migrate-only",
+    "db:seed": "tsx scripts/db-seed.ts"
+  },
+  "dependencies": {
+    "@electric-sql/pglite": "0.6.4",
+    "@fontsource-variable/jetbrains-mono": "5.3.1",
+    "@fontsource-variable/vazirmatn": "5.3.1",
+    "lucide-react": "1.96.0",
+    "next": "16.5.3",
+    "pg": "8.23.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^22.19.0",
+    "@types/pg": "8.15.5",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "eslint": "^9.39.0",
+    "eslint-config-next": "16.5.3",
+    "playwright-core": "1.66.1",
+    "tsx": "4.21.0",
+    "typescript": "5.9.3",
+    "vitest": "4.0.18"
+  }
+}

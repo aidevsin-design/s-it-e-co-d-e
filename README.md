@@ -1,1 +1,128 @@
-# s-it-e-co-d-e
+# کُدرا — فروشگاه دیجیتال با هدر پیشرفته (Next.js 16 + PostgreSQL)
+
+پروژه به یک فروشگاه واقعی با احراز هویت امن، کنترل دسترسی سمت سرور، پایگاه‌داده PostgreSQL و پنل مدیریت محصولات ارتقا یافته است؛ هدر، مگا‌منو، پیش‌نمایش زنده، زبان/تم/واحد پول، سبد خرید و علاقه‌مندی‌های قبلی حفظ شده‌اند.
+
+## اجرا در توسعه
+
+```powershell
+npm.cmd install
+npm.cmd run dev
+```
+
+- سایت: `http://localhost:3000`
+- ورود / ثبت‌نام: `http://localhost:3000/login`
+- فروشگاه: `http://localhost:3000/products`
+- پنل مدیریت هدر: `http://localhost:3000/admin` (فقط نقش `admin`)
+- مدیریت محصولات: `http://localhost:3000/admin/products` (فقط نقش `admin`)
+
+بدون تنظیم `DATABASE_URL`، پروژه به‌صورت خودکار از **PGlite** (نسخه تعبیه‌شده PostgreSQL) با ذخیره‌سازی در `.data/pglite` استفاده می‌کند؛ بنابراین در توسعه به نصب جداگانه PostgreSQL نیاز نیست. در بار اول migrationها اجرا و داده اولیه کاشته می‌شود.
+
+### اتصال به PostgreSQL واقعی
+
+```powershell
+# .env.local
+DATABASE_URL=postgresql://kodra:password@localhost:5432/kodra
+DB_DRIVER=pg
+DATABASE_SSL=false
+COOKIE_SECURE=true   # در production پشت HTTPS
+```
+
+سپس:
+
+```powershell
+npm.cmd run db:seed     # migration + کاشت داده اولیه (idempotent)
+npm.cmd run db:migrate  # فقط اجرای migrationها
+npm.cmd run build
+npm.cmd run start
+```
+
+نمونه کامل متغیرهای محیطی در `.env.example` آمده است. در `production` کاشت داده خودکار انجام نمی‌شود و برای اجرای `db:seed` باید `SEED_ADMIN_PASSWORD`، `SEED_SELLER_PASSWORD` و `SEED_BUYER_PASSWORD` (حداقل ۸ کاراکتر) و در صورت نیاز `SEED_*_EMAIL` را تنظیم کنید.
+
+## حساب‌های نمونه (فقط محیط توسعه)
+
+| نقش | ایمیل | موبایل | رمز (توسعه) |
+| --- | --- | --- | --- |
+| مدیر + فروشنده | `negar@kodra.ir` | `09120001122` | `KodraAdmin!1405` |
+| فروشنده VIP | `arash@devstudio.ir` | `09192228844` | `KodraSeller!1405` |
+| خریدار | `sara.mohammadi@example.com` | `09123456789` | `KodraBuyer!1405` |
+
+> در محیط production رمزهای بالا پذیرفته نمی‌شوند و مقدارها فقط از متغیرهای محیطی `SEED_*_PASSWORD` خوانده می‌شوند.
+
+## مرحله صفر — ایمن‌سازی (انجام‌شده)
+
+- **احراز هویت واقعی**: ثبت‌نام، ورود با ایمیل یا شماره موبایل، خروج، `/api/auth/me`; رمزها با `scrypt` + نمک تصادفی + `timingSafeEqual` هش می‌شوند (حداقل ۸ کاراکتر).
+- **نشست امن**: توکن تصادفی ۳۲ بایتی در کوکی `kodra_session` با `HttpOnly`، `SameSite=Lax`، `Secure` در HTTPS و `Path=/`; در دیتابیس فقط هش SHA-256 توکن ذخیره می‌شود. TTL پیش‌فرض ۲۴ ساعت و با «مرا به خاطر بسپار» ۳۰ روز است. خروج، ردیف نشست را حذف می‌کند.
+- **محدودیت تلاش ناموفق**: پس از ۱۰ ورود ناموفق در ۱۵ دقیقه بر اساس `audit_logs`، پاسخ 429 برگردانده می‌شود.
+- **RBAC سمت سرور**: `/admin` و `/admin/products` با layout محافظت‌شده، و APIهای مدیریتی با `requireAdmin`؛ نقش‌ها از دیتابیس خوانده می‌شوند نه کلاینت.
+- **محافظت `PUT /api/header-config`**: فقط مدیر (۴۰۱/۴۰۳)، بررسی Origin/JSON Content-Type، سقف واقعی ۶۰۰KB بدنه، کنترل تعارض خوش‌بینانه با `meta.updatedAt` (پاسخ ۴۰۹) و ثبت Audit Log.
+- **اعتبارسنجی ورودی**: همه ورودی‌های API با Zod (`loginSchema`، `signupSchema`، `productCreateSchema`، `productUpdateSchema`) اعتبارسنجی می‌شوند؛ `readJsonBody` بدنه را به‌صورت استریم با سقف واقعی بایت و UTF-8 سخت‌گیرانه می‌خواند.
+- **اعتبارسنجی لینک‌ها**: `sanitizeHref`/`safeHref` فقط مسیر نسبی `/...`، `#...`، `?...`، `http(s)`، `mailto` و `tel` را می‌پذیرد و `javascript:`، `data:`، `vbscript:`، `//...`، `\` و کاراکترهای کنترلی را در `normalizeHeaderConfig` حذف می‌کند.
+- **Audit Log**: ورود/خروج/ثبت‌نام، ورود ناموفق و تغییرات هدر و محصولات در جدول `audit_logs` ثبت می‌شود.
+- **پشتیبان‌گیری هدر**: قبل از هر نوشتن، نسخه پشتیبان زمان‌دار در `data/backups/` ساخته می‌شود (حداکثر ۲۰ نسخه)، نوشتن با صف + فایل موقت + `rename` اتمیک انجام می‌شود.
+- **CSRF**: بررسی `Origin` در همه متدهای تغییردهنده + `Content-Type: application/json` و `credentials: "same-origin"` در فراخوانی‌های کلاینت.
+
+## مرحله یک — فروشگاه واقعی (انجام‌شده)
+
+- **پایگاه‌داده**: لایه `lib/db` با درایور دوگانه `pg` (وقتی `DATABASE_URL` هست) و `@electric-sql/pglite` (پیش‌فرض توسعه/تست). جدول‌ها: `users`, `sessions`, `seller_profiles`, `categories`, `products`, `orders`, `order_items`, `audit_logs` با ایندکس‌ها و migration نسخه‌دار (`lib/db/migrations.ts` شامل `0001_init` و `0002_orders_foundation`).
+- **کاتالوگ واقعی**: محصولات و دسته‌بندی‌ها از دیتابیس خوانده می‌شوند و از طریق `RootLayout`/`StoreProvider` در دسترس کلاینت‌اند؛ فقط محصولات `published` در فروشگاه نمایش داده می‌شوند.
+- **صفحات عمومی**:
+  - `/products` — جستجو (`q`)، دسته‌بندی (`cat`)، مرتب‌سازی (`sort`: featured, newest, popular, rating, price-asc, price-desc)، محدوده قیمت (`min`/`max`) و صفحه‌بندی (`page`) با `pageSize=12`
+  - `/products/[id]` — صفحه جزئیات محصول با قیمت/تخفیف، نسخه، فروشنده، نوع تحویل، ویژگی‌ها، برچسب‌ها، محصولات مرتبط و دکمه‌های سبد/خرید/علاقه‌مندی
+  - `/categories/[category]` — آرشیو دسته‌بندی با فیلتر و صفحه‌بندی
+  - `/login` — ورود/ثبت‌نام واقعی متصل به API
+  - `not-found.tsx` — صفحه ۴۰۴ تمیز؛ مسیر نمایشی قدیمی `[...slug]` حذف شد و مسیرهای قدیمی مانند `/bots`, `/wordpress`, `/automation`, `/ai`, `/sellers`, `/seller/*` در `next.config.ts` ریدایرکت می‌شوند.
+  - **لینک‌های هدر**: در کانفیگ پیش‌فرض فقط لینک‌های دارای صفحه واقعی نمایش داده می‌شوند؛ پشتیبانی/پیگیری سفارش/سوالات متداول، منوی حساب کاربری قدیمی، فروشندگان، مستندات و CTA «شروع فروش» در پیش‌فرض پنهان‌اند و پس از ساخت صفحات هر فاز از پنل هدر قابل فعال‌سازی‌اند. آیتم‌های «علاقه‌مندی‌ها»، «سبد خرید» و «اعلان‌ها» در منوی پروفایل کشوی مربوطه را باز می‌کنند و «داشبورد ادمین» فقط برای نقش `admin` دیده می‌شود.
+- **پنل مدیریت محصولات** (`/admin/products`): ساخت، ویرایش و حذف محصول با قیمت، قیمت قبل از تخفیف/تخفیف (با اعتبارسنجی `compareAt > price`)، نوع قیمت (یک‌بار/ماهانه)، نسخه، آیکون، رنگ کارت، برچسب، ویژگی‌های دوزبانه، نوع تحویل (فایل/لایسنس/سرویس)، فروشنده، امتیاز، تعداد فروش، منتخب و وضعیت انتشار (پیش‌نویس/منتشرشده/آرشیو).
+- **APIها**:
+  - `POST /api/auth/register`, `/api/auth/login`, `/api/auth/logout`; `GET /api/auth/me`
+  - `GET /api/header-config` (عمومی)، `PUT /api/header-config` (مدیر)
+  - `GET /api/products`, `GET /api/products/[id]` (عمومی، فقط منتشرشده)
+  - `GET/POST /api/admin/products`, `GET/PUT/DELETE /api/admin/products/[id]` (مدیر + Audit Log)
+  - `GET/POST /api/orders` (کاربر واردشده: ثبت و لیست سفارش‌های خودش)، `GET /api/orders/[id]` (فقط صاحب سفارش یا مدیر)
+- **ثبت سفارش (پایه فاز ۲)**: با دکمه «ادامه فرآیند خرید» در سبد، سفارش با قیمت/نام/تحویل خوانده‌شده از دیتابیس (نه کلاینت) و اسنپ‌شات اقلام در `order_items` ثبت می‌شود؛ فقط محصولات `published` پذیرفته می‌شوند، آیتم‌های تکراری ادغام و تعداد ۱ تا ۲۰ محدود می‌شود، وضعیت اولیه `pending_payment` است و `orders_count` کاربر و Audit Log (`order.create`) به‌روزرسانی می‌شود.
+- **وضعیت صادقانه پرداخت**: درگاه پرداخت هنوز متصل نیست (فاز ۲)؛ سفارش‌ها در وضعیت «در انتظار پرداخت» می‌مانند و کد سفارش پس از ثبت نمایش داده می‌شود. داده‌های دمو/اعلان جعلی برای کاربران واقعی نمایش داده نمی‌شوند و فقط در پیش‌نمایش زنده پنل هدر (`isPreview`) کاربرد دارند.
+
+## تست و کیفیت کد
+
+```powershell
+npm.cmd run typecheck   # tsc --noEmit
+npm.cmd run lint        # ESLint 9 flat config (eslint-config-next core-web-vitals + typescript)
+npm.cmd test            # Vitest (اجرای یک‌بار)
+npm.cmd run test:watch  # Vitest حالت watch
+npm.cmd run build       # build تولیدی Next.js
+```
+
+پوشش تست‌ها (`tests/`):
+
+- `utils-safety.test.ts` — اعتبارسنجی لینک‌ها و پاک‌سازی href در `normalizeHeaderConfig`
+- `password-validation.test.ts` — هش/تأیید رمز، اسکیماهای Zod ورود، ثبت‌نام و محصول، نرمال‌سازی موبایل/ایمیل
+- `http-api.test.ts` — `readJsonBody` (سقف حجم، JSON/UTF-8/Content-Type نامعتبر)، `assertSameOrigin`
+- `catalog.test.ts` — روی PGlite در حافظه: کاشت idempotent، فیلتر/جستجو/مرتب‌سازی/صفحه‌بندی، CRUD محصول، پنهان‌بودن پیش‌نویس، خطاهای دامنه
+- `api-security.test.ts` — Route Handlerها با mock کوکی: ورود/ثبت‌نام/خروج/me، محدودیت ۱۰ تلاش ناموفق، RBAC روی هدر و محصولات، CSRF، Audit Log، چرخه کامل CRUD از API
+- `orders.test.ts` — ساخت سفارش با قیمت سمت سرور و اسنپ‌شات، رد محصول ناموجود/منتشرنشده، جداسازی دسترسی سفارش‌ها (مالک/دیگران/مدیر)، CSRF و Audit Log ثبت سفارش
+
+در مجموع ۶ فایل و ۹۲ تست Vitest عبور می‌کنند.
+
+## ساختار مهم
+
+- `app/` — صفحات (خانه، `products`، `products/[id]`، `categories/[category]`، `login`، `admin`، `admin/products`) و API Routeها (`app/api`)
+- `components/header/` — هدر، مگا منو، جستجو، اعلان‌ها، پروفایل، منوی موبایل
+- `components/catalog/` — کارت محصول، صفحه کاتالوگ، صفحه جزئیات محصول
+- `components/auth/` — فرم واقعی ورود/ثبت‌نام
+- `components/admin/` — پنل ویرایش هدر (`AdminApp`) و مدیریت محصولات (`AdminProductsManager`) + نوار بالای ادمین
+- `components/providers/` — Store/Theme/Contextهای سبد، علاقه‌مندی، زبان، تم
+- `lib/db/` — اتصال دوگانه PostgreSQL/PGlite، migrationها، seed
+- `lib/auth/` — رمز عبور (`password.ts`)، کاربران/نشست/کوکی (`users.ts`)، guardها (`guard.ts`)
+- `lib/http/api.ts` — پاسخ‌های JSON، خطاها، محدودیت بدنه، بررسی Origin
+- `lib/repositories/` — کوئری‌های کاتالوگ (`catalog.ts`)، سفارش‌ها (`orders.ts`) و Audit Log (`audit.ts`)
+- `lib/validation/` — اسکیماهای Zod (`auth.ts`, `product.ts`, `order.ts`)
+- `lib/header-store.ts`, `lib/normalize.ts`, `lib/default-config.ts` — ذخیره‌سازی فایل JSON هدر، نرمال‌سازی امن و کانفیگ پیش‌فرض
+- `scripts/db-seed.ts` — اسکریپت migration/seed
+- `tests/` — تست‌های Vitest
+
+## محیط production
+
+- `DATABASE_URL` را حتماً تنظیم کنید (PGlite فقط برای توسعه/تک‌نمونه است).
+- `COOKIE_SECURE=true` را پشت HTTPS قرار دهید (پیش‌فرض بر اساس پروتکل درخواست تشخیص داده می‌شود).
+- فایل `data/header-config.json` و `data/backups/` را روی دیسک پایدار نگه دارید (در git نادیده گرفته شده‌اند).
+- فازهای بعدی (خارج از محدوده مرحله صفر و یک): درگاه پرداخت، تحویل فایل/لایسنس و صفحات «سفارش‌های من» (فاز ۲)، پنل و ثبت‌نام فروشندگان چندگانه (فاز ۳) و تست E2E/مقیاس (فاز ۴). پایه ثبت سفارش و APIهای آن اکنون آماده است.

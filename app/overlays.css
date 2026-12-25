@@ -1,0 +1,241 @@
+/* ==========================================================================
+   Dialogs, drawers, overlays, toasts, auth, cart, wishlist, product modal
+   ========================================================================== */
+
+/* Dialog base */
+.s-dialog-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 500;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(12, 20, 18, 0.42);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  animation: s-fade-in var(--s-dur-slow) var(--s-ease-out);
+}
+.s-dialog-layer--drawer-end {
+  justify-content: flex-end;
+  padding: 0;
+}
+.s-dialog-layer--drawer-start {
+  justify-content: flex-start;
+  padding: 0;
+}
+.s-dialog-layer--fullscreen {
+  padding: 0;
+  align-items: stretch;
+  background: color-mix(in srgb, var(--s-page-bg) 84%, rgba(10,18,16,0.4));
+}
+
+.s-dialog-panel {
+  background: var(--s-surface);
+  color: var(--s-ink);
+  border: 1px solid var(--s-border);
+  box-shadow: var(--s-shadow-lg);
+  max-height: calc(100dvh - 48px);
+  overflow: auto;
+  border-radius: 24px;
+  width: min(100%, 560px);
+  animation: s-scale-in var(--s-dur-slow) var(--s-ease-out);
+  outline: none;
+}
+.s-dialog-panel--drawer-end,
+.s-dialog-panel--drawer-start {
+  width: min(100%, 480px);
+  max-width: calc(100vw - 24px);
+  height: 100dvh;
+  max-height: 100dvh;
+  border-radius: 0;
+  border-block: 0;
+  animation: s-slide-in-end var(--s-dur-slow) var(--s-ease-out);
+}
+[dir="rtl"] .s-dialog-panel--drawer-end { border-inline-start: 1px solid var(--s-border); border-inline-end: 0; }
+[dir="ltr"] .s-dialog-panel--drawer-end { border-inline-start: 1px solid var(--s-border); border-inline-end: 0; }
+.s-dialog-panel--drawer-start {
+  animation-name: s-slide-in-start;
+}
+.s-dialog-panel--fullscreen {
+  width: 100%;
+  height: 100dvh;
+  max-height: 100dvh;
+  border-radius: 0;
+  border: 0;
+  animation: s-fade-in var(--s-dur) var(--s-ease-out);
+}
+
+@keyframes s-fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes s-scale-in { from { opacity: 0; transform: translateY(10px) scale(0.985); } to { opacity: 1; transform: translateY(0) scale(1); } }
+@keyframes s-slide-in-end {
+  from { opacity: 0.6; transform: translateX(24px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+@keyframes s-slide-in-end-rtl {
+  from { opacity: 0.6; transform: translateX(-24px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+@keyframes s-slide-in-start {
+  from { opacity: 0.6; transform: translateX(-24px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+@keyframes s-slide-in-start-rtl {
+  from { opacity: 0.6; transform: translateX(24px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+[dir="rtl"] .s-dialog-panel--drawer-end { animation-name: s-slide-in-end-rtl; }
+[dir="rtl"] .s-dialog-panel--drawer-start { animation-name: s-slide-in-start-rtl; }
+
+@media (max-width: 640px) {
+  .s-dialog-layer { padding: 16px; }
+  .s-dialog-panel { border-radius: 20px; max-height: calc(100dvh - 32px); }
+}
+
+/* Confirm / logout */
+.s-confirm-modal {
+  width: min(100%, 440px);
+  padding: 32px 28px 28px;
+  text-align: center;
+}
+.s-confirm-icon {
+  width: 62px;
+  height: 62px;
+  margin: 0 auto 18px;
+  border-radius: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.s-confirm-icon--danger { background: var(--s-danger-soft); color: var(--s-danger); }
+.s-confirm-title {
+  font-size: 1.25rem;
+  font-weight: 900;
+  line-height: 1.4;
+  margin: 0 0 10px;
+  color: var(--s-ink);
+}
+.s-confirm-text {
+  font-size: 0.9rem;
+  line-height: 1.95;
+  color: var(--s-muted);
+  margin: 0;
+}
+.s-confirm-actions {
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+  margin-top: 26px;
+  flex-wrap: wrap;
+}
+.s-confirm-actions .s-btn { min-width: 140px; }
+
+/* Drawer shell */
+.s-drawer {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  overflow: hidden;
+}
+.s-drawer-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 22px 24px;
+  border-bottom: 1px solid var(--s-border);
+  background: var(--s-surface);
+  flex: 0 0 auto;
+}
+.s-drawer-heading {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  min-width: 0;
+}
+.s-drawer-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  background: var(--s-brand-soft);
+  color: var(--s-brand);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+}
+.s-drawer-icon--heart { background: #fdeef1; color: #d8556d; }
+[data-theme="dark"] .s-drawer-icon--heart { background: #3a1d24; color: #ff8ca0; }
+.s-drawer-title {
+  font-size: 1.12rem;
+  font-weight: 900;
+  line-height: 1.35;
+  margin: 0;
+  color: var(--s-ink);
+}
+.s-drawer-sub {
+  margin: 5px 0 0;
+  font-size: 0.8rem;
+  color: var(--s-muted);
+}
+.s-drawer-close { margin-inline-start: auto; }
+.s-drawer-body {
+  flex: 1 1 auto;
+  overflow: auto;
+  padding: 18px 24px;
+  min-height: 0;
+}
+.s-drawer-foot {
+  flex: 0 0 auto;
+  padding: 18px 24px 24px;
+  border-top: 1px solid var(--s-border);
+  background: var(--s-surface);
+}
+.s-drawer-empty {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 48px 28px;
+  gap: 10px;
+  min-height: 320px;
+}
+.s-empty-icon {
+  width: 76px;
+  height: 76px;
+  border-radius: 24px;
+  background: var(--s-surface-2);
+  color: var(--s-muted);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 8px;
+}
+.s-drawer-empty h3 {
+  font-size: 1.08rem;
+  font-weight: 800;
+  color: var(--s-ink);
+  margin: 0;
+}
+.s-drawer-empty p {
+  font-size: 0.88rem;
+  line-height: 1.9;
+  color: var(--s-muted);
+  max-width: 300px;
+  margin: 0 0 10px;
+}
+.s-drawer-assurance {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  margin-top: 14px;
+  border-radius: 12px;
+  background: var(--s-brand-soft);
+  color: var(--s-brand-strong);
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+.s-drawer-assurance svg { flex: 0 0 auto; }

@@ -1,0 +1,153 @@
+import { describe, expect, it } from "vitest";
+import {
+  HttpError,
+  assertJsonContentType,
+  assertSameOrigin,
+  handleRouteError,
+  readJsonBody,
+} from "@/lib/http/api";
+
+function expectHttpError(fn: () => unknown, status: number): void {
+  try {
+    fn();
+  } catch (error) {
+    expect(error).toBeInstanceOf(HttpError);
+    expect((error as HttpError).status).toBe(status);
+    return;
+  }
+  throw new Error(`Expected HttpError ${status} but nothing was thrown`);
+}
+
+async function expectAsyncHttpError(promise: Promise<unknown>, status: number): Promise<void> {
+  try {
+    await promise;
+  } catch (error) {
+    expect(error).toBeInstanceOf(HttpError);
+    expect((error as HttpError).status).toBe(status);
+    return;
+  }
+  throw new Error(`Expected HttpError ${status} but nothing was thrown`);
+}
+
+function makeRequest(url: string, headers: Record<string, string>, body?: string): Request {
+  return new Request(url, {
+    method: body === undefined ? "GET" : "POST",
+    headers,
+    body,
+  });
+}
+
+describe("readJsonBody", () => {
+  it("JSON معتبر را می‌خواند", async () => {
+    const request = makeRequest(
+      "http://localhost:3000/api/auth/login",
+      { "content-type": "application/json; charset=utf-8" },
+      JSON.stringify({ identifier: "negar@kodra.ir", password: "secret" }),
+    );
+    const parsed = await readJsonBody(request, { maxBytes: 1_000 });
+    expect(parsed).toEqual({ identifier: "negar@kodra.ir", password: "secret" });
+  });
+
+  it("Content-Type غیر JSON را با 415 رد می‌کند", async () => {
+    const request = makeRequest("http://localhost:3000/api/x", { "content-type": "text/plain" }, '{"a":1}');
+    await expectAsyncHttpError(readJsonBody(request, { maxBytes: 1_000 }), 415);
+  });
+
+  it("JSON نامعتبر را با 400 رد می‌کند", async () => {
+    const request = makeRequest("http://localhost:3000/api/x", { "content-type": "application/json" }, "{invalid");
+    await expectAsyncHttpError(readJsonBody(request, { maxBytes: 1_000 }), 400);
+  });
+
+  it("بدنه خالی را با 400 رد می‌کند", async () => {
+    const noBody = makeRequest("http://localhost:3000/api/x", { "content-type": "application/json" });
+    await expectAsyncHttpError(readJsonBody(noBody, { maxBytes: 1_000 }), 400);
+
+    const zeroBytes = makeRequest("http://localhost:3000/api/x", { "content-type": "application/json" }, "");
+    await expectAsyncHttpError(readJsonBody(zeroBytes, { maxBytes: 1_000 }), 400);
+  });
+
+  it("حجم واقعی بدنه بیش از سقف را با 413 رد می‌کند", async () => {
+    const body = JSON.stringify({ data: "x".repeat(300) });
+    const request = makeRequest("http://localhost:3000/api/x", { "content-type": "application/json" }, body);
+    await expectAsyncHttpError(readJsonBody(request, { maxBytes: 100 }), 413);
+  });
+
+  it("هدر Content-Length بزرگتر از سقف را بدون خواندن بدنه رد می‌کند", async () => {
+    const request = makeRequest(
+      "http://localhost:3000/api/x",
+      { "content-type": "application/json", "content-length": "999999" },
+      '{"a":1}',
+    );
+    await expectAsyncHttpError(readJsonBody(request, { maxBytes: 1_000 }), 413);
+  });
+
+  it("UTF-8 نامعتبر را با 400 رد می‌کند", async () => {
+    const invalidUtf8 = new Uint8Array([0x7b, 0x22, 0xff, 0xfe, 0x22, 0x3a, 0x31, 0x7d]);
+    const request = new Request("http://localhost:3000/api/x", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: invalidUtf8,
+    });
+    await expectAsyncHttpError(readJsonBody(request, { maxBytes: 1_000 }), 400);
+  });
+});
+
+describe("assertSameOrigin / assertJsonContentType", () => {
+  it("مبدأ همسان را می‌پذیرد", () => {
+    const request = makeRequest(
+      "http://localhost:3000/api/header-config",
+      { origin: "https://kodra.ir", "x-forwarded-host": "kodra.ir" },
+      "{}",
+    );
+    expect(() => assertSameOrigin(request)).not.toThrow();
+  });
+
+  it("مبدأ ناهمسان را با 403 رد می‌کند", () => {
+    const request = makeRequest(
+      "http://localhost:3000/api/header-config",
+      { origin: "https://evil.example", "x-forwarded-host": "kodra.ir" },
+      "{}",
+    );
+    expectHttpError(() => assertSameOrigin(request), 403);
+  });
+
+  it("Origin نامعتبر یا بدون Host را با 403 رد می‌کند", () => {
+    const malformed = makeRequest(
+      "http://localhost:3000/api/x",
+      { origin: "not a url", "x-forwarded-host": "kodra.ir" },
+      "{}",
+    );
+    expectHttpError(() => assertSameOrigin(malformed), 403);
+
+    const noHost = makeRequest("http://localhost:3000/api/x", { origin: "https://kodra.ir" }, "{}");
+    expectHttpError(() => assertSameOrigin(noHost), 403);
+  });
+
+  it("درخواست بدون Origin را می‌پذیرد و چند Host پشت پراکسی را جدا می‌کند", () => {
+    const noOrigin = makeRequest("http://localhost:3000/api/x", {}, "{}");
+    expect(() => assertSameOrigin(noOrigin)).not.toThrow();
+
+    const proxied = makeRequest(
+      "http://localhost:3000/api/x",
+      { origin: "https://kodra.ir", "x-forwarded-host": "kodra.ir, internal-proxy:3000" },
+      "{}",
+    );
+    expect(() => assertSameOrigin(proxied)).not.toThrow();
+  });
+
+  it("assertJsonContentType فقط application/json را می‌پذیرد", () => {
+    const ok = makeRequest("http://x/api", { "content-type": "application/json; charset=utf-8" });
+    expect(() => assertJsonContentType(ok)).not.toThrow();
+    const bad = makeRequest("http://x/api", { "content-type": "application/x-www-form-urlencoded" });
+    expectHttpError(() => assertJsonContentType(bad), 415);
+  });
+});
+
+describe("handleRouteError", () => {
+  it("HttpError را به پاسخ JSON با وضعیت مناسب تبدیل می‌کند", async () => {
+    const response = handleRouteError(new HttpError(403, "دسترسی ممنوع"), "test");
+    expect(response.status).toBe(403);
+    expect(response.headers.get("cache-control")).toContain("no-store");
+    await expect(response.json()).resolves.toEqual({ ok: false, error: "دسترسی ممنوع" });
+  });
+});
