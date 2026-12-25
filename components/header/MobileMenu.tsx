@@ -110,6 +110,9 @@ export function MobileMenu() {
                 <Link href={user.roles.includes("admin") ? "/admin" : "/products"} className="s-btn s-btn--soft s-btn--sm" onClick={closeMobileMenu}>
                   {t(user.roles.includes("admin") ? "footer.linkAdmin" : "mobile.viewStore")}
                 </Link>
+                <Link href="/orders" className="s-btn s-btn--ghost s-btn--sm" onClick={closeMobileMenu}>
+                  {t("orders.title")}
+                </Link>
                 <button
                   type="button"
                   className="s-btn s-btn--ghost s-btn--sm"

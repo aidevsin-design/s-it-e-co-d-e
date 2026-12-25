@@ -322,6 +322,8 @@ export type OrderItem = {
 
 export type Order = {
   id: string;
+  /** شماره پیگیری خوانا برای مشتری و پشتیبانی (مثلاً KD-001001). */
+  orderNumber: string;
   userId: string;
   status: OrderStatus;
   currency: string;
@@ -332,4 +334,16 @@ export type Order = {
   createdAt: string;
   updatedAt: string;
   items: OrderItem[];
+};
+
+export type OrderCustomer = {
+  id: string;
+  name: LocalizedText;
+  email: string;
+  phone: string;
+};
+
+/** سفارش با اطلاعات مشتری برای فهرست مدیریتی (فقط API ادمین). */
+export type AdminOrder = Order & {
+  customer: OrderCustomer;
 };

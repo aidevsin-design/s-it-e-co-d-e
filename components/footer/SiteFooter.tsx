@@ -71,7 +71,7 @@ export function SiteFooter() {
             <ul className="s-footer-links">
               <li><Link href="/login">{t("footer.linkLogin")}</Link></li>
               <li><Link href="/login?mode=signup">{t("footer.createAccount")}</Link></li>
-              <li><Link href="/products">{t("footer.linkAll")}</Link></li>
+              <li><Link href="/orders">{t("footer.linkOrders")}</Link></li>
               <li><Link href="/admin">{t("footer.linkAdmin")}</Link></li>
             </ul>
           </div>

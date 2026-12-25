@@ -30,17 +30,19 @@ export async function POST(request: Request) {
       return apiError(400, firstZodMessage(parsed.error));
     }
 
-    const order = await createOrderForUser(user.id, parsed.data);
-    await recordAudit({
-      actorId: user.id,
-      action: "order.create",
-      entityType: "order",
-      entityId: order.id,
-      metadata: { total: order.total, items: order.items.length, status: order.status },
-      ip: getClientIp(request),
-    });
+    const { order, created } = await createOrderForUser(user.id, parsed.data);
+    if (created) {
+      await recordAudit({
+        actorId: user.id,
+        action: "order.create",
+        entityType: "order",
+        entityId: order.id,
+        metadata: { orderNumber: order.orderNumber, total: order.total, items: order.items.length, status: order.status },
+        ip: getClientIp(request),
+      });
+    }
 
-    return jsonResponse({ ok: true, order }, { status: 201 });
+    return jsonResponse({ ok: true, order, replayed: !created }, { status: created ? 201 : 200 });
   } catch (error) {
     if (error instanceof OrderWriteError) {
       return apiError(error.status, error.message);

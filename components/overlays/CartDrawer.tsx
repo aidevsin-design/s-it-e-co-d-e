@@ -10,6 +10,23 @@ import { ProductVisual } from "@/components/ui/ProductVisual";
 import { productUnitLabel } from "@/lib/products";
 import { formatNumber, pick } from "@/lib/utils";
 
+/**
+ * کلید یکتای ثبت سفارش برای این تلاش خرید. اگر پاسخ سرور گم شود و کاربر دوباره تلاش کند،
+ * همین کلید ارسال می‌شود تا سرور سفارش تکراری نسازد و همان سفارش قبلی را برگرداند.
+ */
+function createIdempotencyKey(): string {
+  try {
+    if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+      return `order-${crypto.randomUUID()}`;
+    }
+  } catch {
+    /* در محیط‌های بدون Web Crypto از مسیر جایگزین استفاده می‌کنیم */
+  }
+  const partA = Math.random().toString(36).slice(2, 12);
+  const partB = Math.random().toString(36).slice(2, 12);
+  return `order-${Date.now().toString(36)}-${partA}${partB}`;
+}
+
 export function CartDrawer() {
   const router = useRouter();
   const {
@@ -33,6 +50,7 @@ export function CartDrawer() {
   const [submitting, setSubmitting] = useState(false);
   const [checkoutError, setCheckoutError] = useState<string | null>(null);
   const submittingRef = useRef(false);
+  const idempotencyRef = useRef<{ signature: string; key: string } | null>(null);
 
   const goToProducts = () => {
     closeCart();
@@ -60,14 +78,20 @@ export function CartDrawer() {
     submittingRef.current = true;
     setSubmitting(true);
     setCheckoutError(null);
+
+    const items = cart.map((line) => ({ productId: line.id, quantity: line.qty }));
+    const signature = `${user.id}|${JSON.stringify(items)}`;
+    if (!idempotencyRef.current || idempotencyRef.current.signature !== signature) {
+      idempotencyRef.current = { signature, key: createIdempotencyKey() };
+    }
+    const idempotencyKey = idempotencyRef.current.key;
+
     try {
       const response = await fetch("/api/orders", {
         method: "POST",
         credentials: "same-origin",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          items: cart.map((line) => ({ productId: line.id, quantity: line.qty })),
-        }),
+        body: JSON.stringify({ items, idempotencyKey }),
       });
       const data: unknown = await response.json().catch(() => null);
       if (response.status === 401) {
@@ -84,15 +108,21 @@ export function CartDrawer() {
         setCheckoutError(message);
         return;
       }
-      const orderId =
+      const order =
         typeof data === "object" && data !== null && "order" in data
-          ? (data as { order?: { id?: unknown } }).order?.id
+          ? (data as { order?: { id?: unknown; orderNumber?: unknown } }).order
           : undefined;
+      const orderId = typeof order?.id === "string" ? order.id : null;
+      const orderNumber = typeof order?.orderNumber === "string" ? order.orderNumber : null;
+
+      idempotencyRef.current = null;
       clearCart();
       closeCart();
       setCheckoutError(null);
-      toast(t("cart.checkoutSuccess", { id: typeof orderId === "string" ? orderId : "-" }), "success");
-      router.refresh();
+      toast(t("cart.checkoutSuccess", { id: orderNumber ?? orderId ?? "-" }), "success");
+      if (orderId) {
+        router.push(`/orders/${encodeURIComponent(orderId)}`);
+      }
     } catch {
       setCheckoutError(t("cart.checkoutError"));
     } finally {

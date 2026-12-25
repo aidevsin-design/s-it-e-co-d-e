@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { getDb } from "@/lib/db";
-import type { Order, OrderItem, OrderStatus } from "@/lib/types";
+import { getDb, isUniqueViolation, type DbClient } from "@/lib/db";
+import type { AdminOrder, Order, OrderCustomer, OrderItem, OrderStatus } from "@/lib/types";
 import type { OrderCreateInput } from "@/lib/validation/order";
 
 export class OrderWriteError extends Error {
@@ -12,9 +12,18 @@ export class OrderWriteError extends Error {
   }
 }
 
+export type CreateOrderResult = {
+  order: Order;
+  /** false یعنی این درخواست تکرار همان idempotencyKey قبلی بود و سفارش جدیدی ساخته نشد. */
+  created: boolean;
+};
+
+const ORDER_COLUMNS = "id, user_id, order_number, status, currency, subtotal, discount_total, total, notes, created_at, updated_at";
+
 type OrderRow = {
   id: string;
   user_id: string;
+  order_number: string;
   status: string;
   currency: string;
   subtotal: string | number;
@@ -23,6 +32,13 @@ type OrderRow = {
   notes: string | null;
   created_at: string | Date;
   updated_at: string | Date;
+};
+
+type AdminOrderRow = OrderRow & {
+  customer_email: string;
+  customer_phone: string | null;
+  customer_name_fa: string;
+  customer_name_en: string;
 };
 
 type OrderItemRow = {
@@ -66,9 +82,16 @@ function mapDelivery(value: unknown): string[] {
   return ["file"];
 }
 
+export function formatOrderNumber(sequence: string | number): string {
+  const value = Number(sequence);
+  if (!Number.isFinite(value) || value < 1) throw new Error("شماره ترتیبی سفارش معتبر نیست.");
+  return `KD-${String(Math.trunc(value)).padStart(6, "0")}`;
+}
+
 function mapOrderRow(row: OrderRow, items: OrderItem[]): Order {
   return {
     id: row.id,
+    orderNumber: row.order_number,
     userId: row.user_id,
     status: row.status as OrderStatus,
     currency: row.currency,
@@ -95,30 +118,61 @@ function mapOrderItemRow(row: OrderItemRow): OrderItem {
   };
 }
 
-async function attachItems(orders: OrderRow[]): Promise<Order[]> {
-  if (orders.length === 0) return [];
-  const db = await getDb();
-  const ids = orders.map((order) => order.id);
-  const placeholders = ids.map((_, index) => `$${index + 1}`).join(", ");
-  const itemsResult = await db.query<OrderItemRow>(
+async function fetchItemsByOrderId(client: DbClient, orderIds: string[]): Promise<Map<string, OrderItem[]>> {
+  const itemsByOrder = new Map<string, OrderItem[]>();
+  if (orderIds.length === 0) return itemsByOrder;
+
+  const placeholders = orderIds.map((_, index) => `$${index + 1}`).join(", ");
+  const itemsResult = await client.query<OrderItemRow>(
     `SELECT id, order_id, product_id, product_name_fa, product_name_en, unit_price, quantity, line_total, delivery
        FROM order_items
       WHERE order_id IN (${placeholders})
       ORDER BY created_at ASC, id ASC`,
-    ids,
+    orderIds,
   );
-  const itemsByOrder = new Map<string, OrderItem[]>();
   for (const row of itemsResult.rows) {
     const item = mapOrderItemRow(row);
     const list = itemsByOrder.get(item.orderId) ?? [];
     list.push(item);
     itemsByOrder.set(item.orderId, list);
   }
+  return itemsByOrder;
+}
+
+async function attachItems(orders: OrderRow[], client?: DbClient): Promise<Order[]> {
+  if (orders.length === 0) return [];
+  const db = client ?? (await getDb());
+  const itemsByOrder = await fetchItemsByOrderId(db, orders.map((order) => order.id));
   return orders.map((row) => mapOrderRow(row, itemsByOrder.get(row.id) ?? []));
 }
 
-export async function createOrderForUser(userId: string, input: OrderCreateInput): Promise<Order> {
+async function findOrderByIdempotencyKey(
+  client: DbClient,
+  userId: string,
+  idempotencyKey: string,
+): Promise<Order | null> {
+  const result = await client.query<OrderRow>(
+    `SELECT ${ORDER_COLUMNS}
+       FROM orders
+      WHERE user_id = $1 AND idempotency_key = $2
+      LIMIT 1`,
+    [userId, idempotencyKey],
+  );
+  const row = result.rows[0];
+  if (!row) return null;
+  const itemsByOrder = await fetchItemsByOrderId(client, [row.id]);
+  return mapOrderRow(row, itemsByOrder.get(row.id) ?? []);
+}
+
+export async function createOrderForUser(userId: string, input: OrderCreateInput): Promise<CreateOrderResult> {
   const db = await getDb();
+  const idempotencyKey = input.idempotencyKey?.trim() || null;
+
+  // اگر همین درخواست قبلاً با موفقیت ثبت شده، همان سفارش را برگردان (بدون ساخت ردیف تکراری).
+  if (idempotencyKey) {
+    const existing = await findOrderByIdempotencyKey(db, userId, idempotencyKey);
+    if (existing) return { order: existing, created: false };
+  }
 
   // آیتم‌های تکراری را ادغام می‌کنیم تا محدودیت تعداد/قیمت دور زده نشود.
   const merged = new Map<string, number>();
@@ -137,125 +191,146 @@ export async function createOrderForUser(userId: string, input: OrderCreateInput
   const orderId = `ord-${randomUUID()}`;
   const nowNotes = input.notes && input.notes.length > 0 ? input.notes : null;
 
-  return db.transaction(async (tx) => {
-    const placeholders = requestedIds.map((_, index) => `$${index + 1}`).join(", ");
-    const productsResult = await tx.query<ProductForOrderRow>(
-      `SELECT id, name_fa, name_en, price, delivery, status
-         FROM products
-        WHERE id IN (${placeholders})`,
-      requestedIds,
-    );
+  try {
+    return await db.transaction(async (tx): Promise<CreateOrderResult> => {
+      // بررسی دوباره داخل تراکنش برای درخواست‌های هم‌زمان.
+      if (idempotencyKey) {
+        const existing = await findOrderByIdempotencyKey(tx, userId, idempotencyKey);
+        if (existing) return { order: existing, created: false };
+      }
 
-    const productsById = new Map(productsResult.rows.map((row) => [row.id, row]));
-    const missing: string[] = [];
-    const unpublished: string[] = [];
-    for (const productId of requestedIds) {
-      const row = productsById.get(productId);
-      if (!row) missing.push(productId);
-      else if (row.status !== "published") unpublished.push(productId);
-    }
-    if (missing.length > 0) {
-      throw new OrderWriteError(`برخی محصولات یافت نشدند: ${missing.join(", ")}`, 400);
-    }
-    if (unpublished.length > 0) {
-      throw new OrderWriteError("برخی محصولات انتخاب‌شده در حال حاضر قابل خرید نیستند.", 400);
-    }
-
-    let subtotal = 0;
-    const itemRows: Array<{
-      id: string;
-      orderId: string;
-      productId: string;
-      nameFa: string;
-      nameEn: string;
-      unitPrice: number;
-      quantity: number;
-      lineTotal: number;
-      delivery: string[];
-    }> = [];
-
-    for (const item of mergedItems) {
-      const product = productsById.get(item.productId)!;
-      const unitPrice = Math.round(asNumber(product.price, 0));
-      const quantity = item.quantity;
-      const lineTotal = unitPrice * quantity;
-      subtotal += lineTotal;
-      itemRows.push({
-        id: `oi-${randomUUID()}`,
-        orderId,
-        productId: product.id,
-        nameFa: product.name_fa,
-        nameEn: product.name_en || product.name_fa,
-        unitPrice,
-        quantity,
-        lineTotal,
-        delivery: mapDelivery(product.delivery),
-      });
-    }
-
-    const discountTotal = 0;
-    const total = subtotal - discountTotal;
-
-    await tx.query(
-      `INSERT INTO orders (id, user_id, status, currency, subtotal, discount_total, total, notes)
-       VALUES ($1, $2, 'pending_payment', 'IRT', $3, $4, $5, $6)`,
-      [orderId, userId, subtotal, discountTotal, total, nowNotes],
-    );
-
-    for (const item of itemRows) {
-      await tx.query(
-        `INSERT INTO order_items (
-           id, order_id, product_id, product_name_fa, product_name_en,
-           unit_price, quantity, line_total, delivery
-         ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
-        [
-          item.id,
-          item.orderId,
-          item.productId,
-          item.nameFa,
-          item.nameEn,
-          item.unitPrice,
-          item.quantity,
-          item.lineTotal,
-          item.delivery,
-        ],
+      const placeholders = requestedIds.map((_, index) => `$${index + 1}`).join(", ");
+      const productsResult = await tx.query<ProductForOrderRow>(
+        `SELECT id, name_fa, name_en, price, delivery, status
+           FROM products
+          WHERE id IN (${placeholders})`,
+        requestedIds,
       );
+
+      const productsById = new Map(productsResult.rows.map((row) => [row.id, row]));
+      const missing: string[] = [];
+      const unpublished: string[] = [];
+      for (const productId of requestedIds) {
+        const row = productsById.get(productId);
+        if (!row) missing.push(productId);
+        else if (row.status !== "published") unpublished.push(productId);
+      }
+      if (missing.length > 0) {
+        throw new OrderWriteError(`برخی محصولات یافت نشدند: ${missing.join(", ")}`, 400);
+      }
+      if (unpublished.length > 0) {
+        throw new OrderWriteError("برخی محصولات انتخاب‌شده در حال حاضر قابل خرید نیستند.", 400);
+      }
+
+      let subtotal = 0;
+      const itemRows: Array<{
+        id: string;
+        orderId: string;
+        productId: string;
+        nameFa: string;
+        nameEn: string;
+        unitPrice: number;
+        quantity: number;
+        lineTotal: number;
+        delivery: string[];
+      }> = [];
+
+      for (const item of mergedItems) {
+        const product = productsById.get(item.productId)!;
+        const unitPrice = Math.round(asNumber(product.price, 0));
+        const quantity = item.quantity;
+        const lineTotal = unitPrice * quantity;
+        subtotal += lineTotal;
+        itemRows.push({
+          id: `oi-${randomUUID()}`,
+          orderId,
+          productId: product.id,
+          nameFa: product.name_fa,
+          nameEn: product.name_en || product.name_fa,
+          unitPrice,
+          quantity,
+          lineTotal,
+          delivery: mapDelivery(product.delivery),
+        });
+      }
+
+      const discountTotal = 0;
+      const total = subtotal - discountTotal;
+
+      const sequenceResult = await tx.query<{ seq: string | number }>("SELECT nextval('order_number_seq') AS seq");
+      const orderNumber = formatOrderNumber(sequenceResult.rows[0]?.seq ?? 0);
+
+      await tx.query(
+        `INSERT INTO orders (
+           id, user_id, order_number, idempotency_key, status, currency,
+           subtotal, discount_total, total, notes
+         )
+         VALUES ($1, $2, $3, $4, 'pending_payment', 'IRT', $5, $6, $7, $8)`,
+        [orderId, userId, orderNumber, idempotencyKey, subtotal, discountTotal, total, nowNotes],
+      );
+
+      for (const item of itemRows) {
+        await tx.query(
+          `INSERT INTO order_items (
+             id, order_id, product_id, product_name_fa, product_name_en,
+             unit_price, quantity, line_total, delivery
+           ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+          [
+            item.id,
+            item.orderId,
+            item.productId,
+            item.nameFa,
+            item.nameEn,
+            item.unitPrice,
+            item.quantity,
+            item.lineTotal,
+            item.delivery,
+          ],
+        );
+      }
+
+      // شمارنده سفارش کاربر را همگام نگه می‌داریم (برای پروفایل/گزارش).
+      await tx.query(
+        `UPDATE users
+            SET orders_count = (SELECT COUNT(*)::int FROM orders WHERE user_id = $1),
+                updated_at = NOW()
+          WHERE id = $1`,
+        [userId],
+      );
+
+      const orderResult = await tx.query<OrderRow>(
+        `SELECT ${ORDER_COLUMNS}
+           FROM orders WHERE id = $1 LIMIT 1`,
+        [orderId],
+      );
+      const orderRow = orderResult.rows[0];
+      if (!orderRow) throw new Error("سفارش ساخته شد اما خواندن آن ناموفق بود.");
+
+      const itemsResult = await tx.query<OrderItemRow>(
+        `SELECT id, order_id, product_id, product_name_fa, product_name_en, unit_price, quantity, line_total, delivery
+           FROM order_items
+          WHERE order_id = $1
+          ORDER BY created_at ASC, id ASC`,
+        [orderId],
+      );
+
+      return { order: mapOrderRow(orderRow, itemsResult.rows.map(mapOrderItemRow)), created: true };
+    });
+  } catch (error) {
+    // در درخواست هم‌زمان با همان کلید، یکتایی ایندکس باعث خطا می‌شود؛ سفارش برنده را برمی‌گردانیم.
+    if (idempotencyKey && isUniqueViolation(error)) {
+      const existing = await findOrderByIdempotencyKey(db, userId, idempotencyKey);
+      if (existing) return { order: existing, created: false };
     }
-
-    // شمارنده سفارش کاربر را همگام نگه می‌داریم (برای پروفایل/گزارش).
-    await tx.query(
-      `UPDATE users
-          SET orders_count = (SELECT COUNT(*)::int FROM orders WHERE user_id = $1),
-              updated_at = NOW()
-        WHERE id = $1`,
-      [userId],
-    );
-
-    const orderResult = await tx.query<OrderRow>(
-      `SELECT id, user_id, status, currency, subtotal, discount_total, total, notes, created_at, updated_at
-         FROM orders WHERE id = $1 LIMIT 1`,
-      [orderId],
-    );
-    const orderRow = orderResult.rows[0];
-    if (!orderRow) throw new Error("سفارش ساخته شد اما خواندن آن ناموفق بود.");
-
-    const itemsResult = await tx.query<OrderItemRow>(
-      `SELECT id, order_id, product_id, product_name_fa, product_name_en, unit_price, quantity, line_total, delivery
-         FROM order_items
-        WHERE order_id = $1
-        ORDER BY created_at ASC, id ASC`,
-      [orderId],
-    );
-
-    return mapOrderRow(orderRow, itemsResult.rows.map(mapOrderItemRow));
-  });
+    throw error;
+  }
 }
 
 export async function listOrdersForUser(userId: string, options?: { limit?: number }): Promise<Order[]> {
   const db = await getDb();
   const limit = Math.max(1, Math.min(100, Math.round(options?.limit ?? 20)));
   const result = await db.query<OrderRow>(
-    `SELECT id, user_id, status, currency, subtotal, discount_total, total, notes, created_at, updated_at
+    `SELECT ${ORDER_COLUMNS}
        FROM orders
       WHERE user_id = $1
       ORDER BY created_at DESC, id DESC
@@ -268,7 +343,7 @@ export async function listOrdersForUser(userId: string, options?: { limit?: numb
 export async function getOrderByIdForUser(orderId: string, userId: string): Promise<Order | null> {
   const db = await getDb();
   const result = await db.query<OrderRow>(
-    `SELECT id, user_id, status, currency, subtotal, discount_total, total, notes, created_at, updated_at
+    `SELECT ${ORDER_COLUMNS}
        FROM orders
       WHERE id = $1 AND user_id = $2
       LIMIT 1`,
@@ -283,7 +358,7 @@ export async function getOrderByIdForUser(orderId: string, userId: string): Prom
 export async function getOrderById(orderId: string): Promise<Order | null> {
   const db = await getDb();
   const result = await db.query<OrderRow>(
-    `SELECT id, user_id, status, currency, subtotal, discount_total, total, notes, created_at, updated_at
+    `SELECT ${ORDER_COLUMNS}
        FROM orders
       WHERE id = $1
       LIMIT 1`,
@@ -293,4 +368,66 @@ export async function getOrderById(orderId: string): Promise<Order | null> {
   if (!row) return null;
   const orders = await attachItems([row]);
   return orders[0] ?? null;
+}
+
+/**
+ * لغو سفارش توسط مدیر. در این مرحله فقط گذار «در انتظار پرداخت → لغوشده» مجاز است؛
+ * چون درگاه پرداخت هنوز فعال نیست، هیچ سفارش پرداخت‌شده‌ای برای بازپرداخت وجود ندارد.
+ */
+export async function cancelOrderAsAdmin(orderId: string): Promise<Order | null> {
+  const db = await getDb();
+  const updated = await db.query<{ id: string }>(
+    `UPDATE orders
+        SET status = 'cancelled',
+            updated_at = NOW()
+      WHERE id = $1 AND status = 'pending_payment'
+      RETURNING id`,
+    [orderId],
+  );
+  if (updated.rowCount === 0) {
+    const existing = await db.query<{ status: string }>("SELECT status FROM orders WHERE id = $1 LIMIT 1", [orderId]);
+    const row = existing.rows[0];
+    if (!row) return null;
+    throw new OrderWriteError("این سفارش دیگر در وضعیت «در انتظار پرداخت» نیست و قابل لغو نیست.", 409);
+  }
+  return getOrderById(orderId);
+}
+
+export async function listOrdersForAdmin(options?: {
+  limit?: number;
+  status?: OrderStatus | "all";
+}): Promise<AdminOrder[]> {
+  const db = await getDb();
+  const limit = Math.max(1, Math.min(200, Math.round(options?.limit ?? 100)));
+  const status = options?.status && options.status !== "all" ? options.status : null;
+
+  const params: unknown[] = [];
+  let whereClause = "";
+  if (status) {
+    params.push(status);
+    whereClause = `WHERE o.status = $${params.length}`;
+  }
+  params.push(limit);
+  const limitPlaceholder = `$${params.length}`;
+
+  const result = await db.query<AdminOrderRow>(
+    `SELECT o.id, o.user_id, o.order_number, o.status, o.currency, o.subtotal, o.discount_total, o.total, o.notes, o.created_at, o.updated_at,
+            u.email AS customer_email, u.phone AS customer_phone, u.name_fa AS customer_name_fa, u.name_en AS customer_name_en
+       FROM orders o
+       JOIN users u ON u.id = o.user_id
+       ${whereClause}
+      ORDER BY o.created_at DESC, o.id DESC
+      LIMIT ${limitPlaceholder}`,
+    params,
+  );
+  const itemsByOrder = await fetchItemsByOrderId(db, result.rows.map((row) => row.id));
+  return result.rows.map((row) => {
+    const customer: OrderCustomer = {
+      id: row.user_id,
+      name: { fa: row.customer_name_fa, en: row.customer_name_en || row.customer_name_fa },
+      email: row.customer_email,
+      phone: row.customer_phone ?? "",
+    };
+    return { ...mapOrderRow(row, itemsByOrder.get(row.id) ?? []), customer };
+  });
 }

@@ -160,4 +160,25 @@ export const MIGRATIONS: Migration[] = [
       CREATE INDEX IF NOT EXISTS order_items_product_id_idx ON order_items (product_id);
     `,
   },
+  {
+    id: "0003_orders_tracking",
+    sql: /* sql */ `
+      CREATE SEQUENCE IF NOT EXISTS order_number_seq START WITH 1001;
+
+      ALTER TABLE orders ADD COLUMN IF NOT EXISTS order_number TEXT;
+      ALTER TABLE orders ADD COLUMN IF NOT EXISTS idempotency_key TEXT;
+
+      -- سفارش‌های قدیمی (قبل از شماره‌گذاری) شماره ترتیبی می‌گیرند.
+      UPDATE orders
+         SET order_number = 'KD-' || LPAD(nextval('order_number_seq')::TEXT, 6, '0')
+       WHERE order_number IS NULL;
+
+      ALTER TABLE orders ALTER COLUMN order_number SET NOT NULL;
+
+      CREATE UNIQUE INDEX IF NOT EXISTS orders_order_number_uq ON orders (order_number);
+      CREATE UNIQUE INDEX IF NOT EXISTS orders_user_idempotency_uq
+        ON orders (user_id, idempotency_key)
+        WHERE idempotency_key IS NOT NULL;
+    `,
+  },
 ];

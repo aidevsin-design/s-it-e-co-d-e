@@ -8,6 +8,21 @@ export const orderItemInputSchema = z.object({
 export const orderCreateSchema = z.object({
   items: z.array(orderItemInputSchema).min(1, "سبد خرید خالی است.").max(50, "حداکثر ۵۰ آیتم در هر سفارش مجاز است."),
   notes: z.string().trim().max(500, "یادداشت سفارش حداکثر ۵۰۰ کاراکتر است.").optional(),
+  /** کلید idempotency برای جلوگیری از ثبت سفارش تکراری در تلاش مجدد/قطعی شبکه. */
+  idempotencyKey: z
+    .string()
+    .trim()
+    .min(8, "کلید یکتای سفارش معتبر نیست.")
+    .max(80, "کلید یکتای سفارش بیش از حد طولانی است.")
+    .regex(/^[A-Za-z0-9._:-]+$/, "کلید یکتای سفارش شامل کاراکتر نامعتبر است.")
+    .optional(),
 });
 
 export type OrderCreateInput = z.infer<typeof orderCreateSchema>;
+
+/** در این مرحله مدیر فقط می‌تواند سفارش در انتظار پرداخت را لغو کند. */
+export const orderCancelSchema = z.object({
+  status: z.literal("cancelled"),
+});
+
+export type OrderCancelInput = z.infer<typeof orderCancelSchema>;

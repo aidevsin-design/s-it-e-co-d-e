@@ -228,7 +228,7 @@
 .s-mobile-account-name { font-size: 0.96rem; font-weight: 800; color: var(--s-ink); display: block; }
 .s-mobile-account-email { font-size: 0.74rem; color: var(--s-muted); margin-top: 4px; display: block; direction: ltr; text-align: right; }
 [dir="ltr"] .s-mobile-account-email { text-align: left; }
-.s-mobile-account-actions { display: flex; gap: 10px; }
+.s-mobile-account-actions { display: flex; flex-wrap: wrap; gap: 10px; }
 .s-mobile-account-actions .s-btn { flex: 1; }
 
 /* -------------------------------------------------------------------------- */

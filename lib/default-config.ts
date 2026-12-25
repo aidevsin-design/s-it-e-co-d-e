@@ -546,6 +546,16 @@ export const DEFAULT_HEADER_CONFIG: HeaderConfig = {
         tone: "default",
         items: [
           {
+            id: "pf-orders",
+            label: both("سفارش‌های من", "My orders"),
+            href: "/orders",
+            icon: "ClipboardList",
+            description: null,
+            visible: true,
+            badge: { type: "none", text: null, tone: "neutral" },
+            roles: [],
+          },
+          {
             id: "pf-wishlist",
             label: both("علاقه‌مندی‌ها", "Wishlist"),
             href: "#wishlist",
