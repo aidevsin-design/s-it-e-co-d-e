@@ -1,5 +1,53 @@
 # Test Report
 
+## اجرای 4 — 2026-12-25
+
+### محیط
+- OS: Windows (win32)
+- Node: v22.21.0 / npm (lockfile موجود)
+- Command runner: `npm.cmd` (PowerShell)
+- DB تست: PGlite حافظه‌ای (`memory://`)؛ HTTP smoke: build تولیدی + PGlite فایل موقت
+
+### نتایج
+- `npm.cmd run typecheck` ✅ PASS
+- `npm.cmd run lint` ✅ PASS (بدون خطا و بدون هشدار)
+- `npm.cmd run test` ✅ PASS
+  - Test Files: 7 passed (7)
+  - Tests: 109 passed (109)
+  - Duration: 35.46s
+- `npm.cmd run build` ✅ PASS (Next.js 16.5.3 Turbopack؛ با محیط تمیز مطابق CI، بدون متغیرهای DB؛ مسیرهای جدید `/api/orders/[id]/payment` و `/api/payments/webhook/[provider]` در خروجی build دیده شدند)
+- HTTP smoke پرداخت روی `next start` تولیدی (پورت 3108، DB موقت) ✅ PASS — ۱۶/۱۶ بررسی:
+  - ورود خریدار، ثبت سفارش `pending_payment` با شماره `KD-XXXXXX`
+  - وضعیت پرداخت مهمان `401`؛ خریدار `200` با `payment: { enabled: false, provider: "disabled", reason: "PAYMENT_PROVIDER_NOT_CONFIGURED" }` و `intent: null`
+  - شروع پرداخت با Origin نامعتبر `403`؛ شروع پرداخت خریدار `503` با کد `PAYMENT_DISABLED` و بدون تغییر وضعیت سفارش
+  - سفارش پس از تلاش پرداخت همچنان `pending_payment` است
+  - فروشنده (غیرمالک) برای وضعیت/شروع پرداخت `404` می‌گیرد؛ مدیر وضعیت را `200` می‌بیند ولی شروع پرداخت برایش `404` است
+  - webhook درگاه `disabled` → `503` (`PAYMENT_DISABLED`) و درگاه ناشناخته → `404`
+  - API سفارش‌های ادمین هیچ سفارش `paid` جعلی نشان نمی‌دهد و صفحه `/orders/[id]` همچنان پیام صادقانه «پرداخت آنلاین هنوز فعال نشده است» را دارد
+- HTTP smoke رگرسیون سفارش‌ها روی همان build/DB ✅ PASS — ۲۳/۲۳ بررسی (جزئیات در اجرای ۳).
+- بررسی migration `0004_payments_foundation` روی `.data/pglite` ✅ PASS — `npm.cmd run db:migrate` موفق و جدول‌های `payment_intents` و `payment_events` در DB ساخته شدند (چهار migration `0001` تا `0004` ثبت شده‌اند).
+
+### تغییرات تست این اجرا
+- اضافه شد: `tests/payments.test.ts` (۱۱ تست):
+  - غیرفعال‌بودن provider پیش‌فرض و مقاوم‌بودن در برابر `PAYMENT_PROVIDER` ناشناخته؛ `findPaymentProvider` برای provider ناشناخته `null`
+  - خطای `PaymentUnavailableError` از adapter غیرفعال و رد آدرس‌های ناامن (`javascript:`، `data:`، اطلاعات ورود در URL)
+  - API وضعیت/شروع پرداخت: `401` مهمان، `200` صاحب سفارش و مدیر با `enabled: false`، `403` Origin نامعتبر، `503` با `PAYMENT_DISABLED` و نبود تراکنش/Audit، `404` فروشنده غیرمالک و `404` شروع پرداخت توسط مدیر
+  - webhook: درگاه غیرفعال `503` (حتی با حروف بزرگ)، درگاه ناشناخته/شناسه نامعتبر `404`، نبود رکورد در `payment_events`
+  - چرخه کامل با provider شبیه‌ساز تزریقی (سطح سرویس): ساخت تراکنش `pending` و بازاستفاده در تلاش مجدد، رد سفارش لغوشده، رد پاسخ نامعتبر/خطای درگاه بدون ثبت تراکنش
+  - webhook معتبر: `paid` شدن سفارش و تراکنش، Audit Log یک‌بار با metadata، idempotency تکرار همان `eventId`، بی‌اثر بودن رویداد دیگر روی تراکنش نهایی و رد پرداخت دوباره
+  - رد امضای نامعتبر، مبلغ/ارز ناهمخوان، ارجاع ناشناخته و رویداد نامعتبر بدون تغییر وضعیت/Audit
+  - رویدادهای `failed`/`cancelled`: سفارش `pending_payment` می‌ماند و تلاش تازه تراکنش جدید می‌سازد
+  - لغو سفارش توسط مدیر: تراکنش `pending` هم لغو می‌شود و webhook دیرهنگام پرداخت را ثبت نمی‌کند
+- `tests/http-api.test.ts` گسترش یافت (۲ تست جدید، مجموع ۱۵ تست):
+  - `readRawBody` بدنه خام را بدون تغییر و بدون نیاز به Content-Type JSON برمی‌گرداند
+  - رد بدنه خالی (`400`)، UTF-8 نامعتبر (`400`) و حجم بیش از سقف (`413`)
+
+### تست‌های اجرا نشده / شکاف
+- درگاه پرداخت واقعی متصل نیست؛ رویداد `paid` فقط در سطح سرویس با provider شبیه‌ساز تست شده و از مسیر عمومی API/webhook قابل دستیابی نیست.
+- رویداد `payment.refunded`/بازپرداخت، فاکتور رسمی و تحویل فایل/لایسنس پیاده و تست نشده‌اند.
+- E2E مرورگر (Playwright) اجرا نشد.
+- گردش کار CI اضافه شد اما اجرای واقعی آن روی GitHub Actions هنوز مشاهده/تأیید نشده است.
+
 ## اجرای 3 — 2026-12-25
 
 ### محیط
@@ -35,7 +83,7 @@
 
 ### تست‌های اجرا نشده / شکاف
 - E2E مرورگر (Playwright) اجرا نشد؛ تعامل UI سبد خرید و پنل ادمین (کلیک واقعی مرورگر) به‌صورت HTTP smoke و تست‌های API پوشش داده شد، نه کلیک مرورگر.
-- پرداخت واقعی/درگاه وجود ندارد؛ سناریوهای `paid`/`failed`/`refunded` عمداً پیاده‌سازی نشده‌اند.
+- پرداخت واقعی/درگاه وجود ندارد؛ سناریوهای `paid`/`failed`/`refunded` در آن اجرا عمداً پیاده‌سازی نشده بودند (در اجرای ۴ پایه مدل و ماشین حالت با provider شبیه‌ساز اضافه شد).
 
 ## اجرای 2 — 2026-12-24
 

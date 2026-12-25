@@ -347,3 +347,30 @@ export type OrderCustomer = {
 export type AdminOrder = Order & {
   customer: OrderCustomer;
 };
+
+export type PaymentIntentStatus = "pending" | "paid" | "failed" | "cancelled";
+
+export type PaymentEventType = "payment.paid" | "payment.failed" | "payment.cancelled";
+
+/** تراکنش پرداخت یک سفارش نزد درگاه؛ تا زمان اتصال درگاه واقعی هیچ ردیفی از مسیر عمومی ساخته نمی‌شود. */
+export type PaymentIntent = {
+  id: string;
+  orderId: string;
+  provider: string;
+  providerReference: string | null;
+  status: PaymentIntentStatus;
+  amount: number;
+  currency: string;
+  redirectUrl: string | null;
+  failureReason: string | null;
+  createdAt: string;
+  updatedAt: string;
+  paidAt: string | null;
+};
+
+export type PaymentAvailability = {
+  enabled: boolean;
+  provider: string;
+  /** دلیل غیرفعال بودن؛ اگر درگاه فعال باشد null است. */
+  reason: string | null;
+};

@@ -119,3 +119,55 @@
 
 ### تصمیم اجرای بعدی
 افزودن CI (typecheck/lint/test/build) و E2E Playwright برای مسیر خرید، و سپس طراحی adapter درگاه پرداخت با حالت پیش‌فرض غیرفعال + webhook امن و تست‌های شبیه‌ساز (بدون ادعای پرداخت واقعی)؛ یا شروع فاز ۳ (فروشندگان) بر اساس اولویت کسب‌وکار.
+
+## اجرای 4 — 2026-12-25
+
+### هدف
+پایه فاز ۲ برای پرداخت: قرارداد adapter درگاه با حالت پیش‌فرض غیرفعال، مدل پایدار تراکنش/رویداد، مسیر webhook امن با تأیید امضا و ماشین حالت idempotent با تست provider شبیه‌ساز — بدون فعال‌کردن هیچ پرداخت واقعی یا شبیه‌سازی‌شده از مسیر عمومی؛ به‌همراه افزودن CI برای typecheck/lint/test/build.
+
+### شواهد بررسی
+- baseline قبل از تغییر: typecheck PASS، lint PASS، test PASS (6 فایل، 96 تست)، build PASS.
+- بررسی `lib/db/migrations.ts` (الگوی migration افزایشی)، `lib/http/api.ts` (خواندن بدنه با سقف بایت)، `app/api/orders/*` و `app/api/admin/orders/*` (الگوی auth/CSRF/Audit)، `lib/repositories/orders.ts` (لغو سفارش و قفل تراکنش) و `lib/types.ts`.
+- بررسی `node_modules/next/dist/docs` مربوط به Route Handlerها و `vitest.config.ts` / `.env.example` / `.gitignore`.
+
+### تغییرات انجام‌شده
+1. **Migration `0004_payments_foundation`**
+   - `lib/db/migrations.ts`: جدول `payment_intents` (وضعیت `pending/paid/failed/cancelled`، `amount >= 0`، `currency`، `redirect_url`، `failure_reason`، `paid_at`، ایندکس‌های order/status، یکتایی `(provider, provider_reference)` و ایندکس یکتای جزئی `(order_id) WHERE status = 'pending'`) و جدول `payment_events` (یکتایی `(provider, event_id)`، `metadata JSONB`، ایندکس‌های intent/order).
+2. **انواع و قرارداد پرداخت**
+   - `lib/types.ts`: افزودن `PaymentIntentStatus`، `PaymentEventType`، `PaymentIntent` و `PaymentAvailability`.
+   - `lib/payments/provider.ts`: `PaymentProvider`، خطاهای `PaymentUnavailableError` (`503`/`PAYMENT_DISABLED`) و `PaymentWebhookVerificationError` (`401`/`PAYMENT_WEBHOOK_REJECTED`)، provider غیرفعال `disabled`، registry و `getPaymentProvider`/`findPaymentProvider`/`getPaymentAvailability`. `PAYMENT_PROVIDER` تنظیم‌نشده یا ناشناخته هم به `disabled` برمی‌گردد.
+3. **Repository و سرویس پرداخت**
+   - `lib/repositories/payments.ts`: خواندن آخرین/تراکنش pending، `createPaymentIntentRecord` (قفل سفارش، بررسی مالکیت وضعیت/مبلغ، بازاستفاده از pending موجود، مدیریت تعارض یکتایی)، `applyPaymentEvent` idempotent (بررسی `eventId` تکراری، قفل به ترتیب «سفارش سپس تراکنش» هم‌راستا با `cancelOrderAsAdmin`، بررسی مبلغ/ارز، `paid` فقط از `pending` و سفارش `pending_payment`، `failed/cancelled` با باقی‌ماندن سفارش در `pending_payment`، ثبت رویداد در `payment_events`).
+   - `lib/payments/service.ts`: `getOrderPaymentView`، `startOrderPaymentForUser` (بررسی مالکیت، غیرفعال‌بودن درگاه، ساخت intent با provider، اعتبارسنجی `providerReference` و `redirectUrl` امن http/https بدون اطلاعات ورود، تشخیص تعارض provider)، `normalizeVerifiedPaymentEvent` و `handlePaymentWebhook` (تأیید امضا توسط adapter، نرمال‌سازی رویداد، اعمال DB و ثبت Audit فقط برای رویداد تازه‌اعمال‌شده).
+   - `lib/repositories/orders.ts`: `cancelOrderAsAdmin` در تراکنش، تراکنش‌های `pending` همان سفارش را هم `cancelled` می‌کند تا webhook دیرهنگام نتواند سفارش لغوشده را `paid` کند.
+   - `lib/http/api.ts`: استخراج `readRequestBytes` و افزودن `readRawBody` (UTF-8 سخت‌گیرانه، سقف واقعی بایت، بدون اجبار Content-Type) برای webhook.
+4. **APIها**
+   - `app/api/orders/[id]/payment/route.ts`: `GET` وضعیت درگاه + آخرین تراکنش برای صاحب سفارش یا مدیر؛ `POST` شروع پرداخت فقط برای صاحب سفارش با `assertSameOrigin`، که در حالت فعلی صادقانه `503` (`PAYMENT_DISABLED`) و `payment` وضعیت درگاه را برمی‌گرداند و هیچ تراکنش/تغییر وضعیت/Audit ثبت نمی‌کند.
+   - `app/api/payments/webhook/[provider]/route.ts`: `POST` server-to-server؛ شناسه provider با الگوی محدود، ناشناخته `404`، غیرفعال `503`، خواندن بدنه خام با سقف ۶۴KB و واگذاری به `handlePaymentWebhook`. خطاهای امضا/رویداد/نوشتن با کد و وضعیت مناسب پاسخ داده می‌شوند.
+   - `app/api/orders/[id]/route.ts` و `GET /api/orders` بدون تغییر (تراکنش‌های داخل `GET /api/orders/[id]` هنوز در خروجی نیستند؛ نمایش وضعیت پرداخت در صورت نیاز از `GET /api/orders/[id]/payment`).
+5. **CI و مستندات محیط**
+   - `.github/workflows/ci.yml`: اجرای `npm ci`، `typecheck`، `lint`، `test`، `build` روی Node 22 برای push به `main` و pull requestها با `permissions: contents: read` و concurrency.
+   - `.env.example`: مستندسازی `PAYMENT_PROVIDER=disabled` و رفتار صادقانه `503`/webhook.
+6. **تست و مستندات**
+   - `tests/payments.test.ts` (۱۱ تست جدید) و `tests/http-api.test.ts` (۲ تست جدید برای `readRawBody`).
+   - به‌روزرسانی `README.md`، `docs/ARCHITECTURE.md`، `docs/DEVELOPMENT_ROADMAP.md`، `docs/TEST_REPORT.md`.
+
+### نتایج تست پس از تغییر
+- `npm.cmd run typecheck` PASS
+- `npm.cmd run lint` PASS (بدون هشدار)
+- `npm.cmd run test` PASS (7 فایل، 109 تست؛ duration حدود 35.46s)
+- `npm.cmd run build` PASS (با محیط تمیز مطابق CI)
+- HTTP smoke پرداخت روی build تولیدی PASS (۱۶/۱۶؛ جزئیات در `docs/TEST_REPORT.md`)
+- HTTP smoke رگرسیون سفارش‌ها PASS (۲۳/۲۳)
+- `npm.cmd run db:migrate` روی `.data/pglite` PASS و بررسی وجود جدول‌های `payment_intents`/`payment_events` و چهار migration PASS
+
+### مشکلات/ریسک‌های باز
+- هیچ adapter واقعی درگاه پرداخت وجود ندارد و پرداخت همچنان در محیط عمومی غیرفعال است؛ `paid` شدن سفارش فقط با provider شبیه‌ساز تزریقی در تست‌های سطح سرویس بررسی شده است.
+- در فراخوانی هم‌زمان `startOrderPaymentForUser` ممکن است دو intent خارجی نزد درگاه ساخته شود (یکی در DB ثبت و دیگری orphan می‌شود)؛ در اتصال درگاه واقعی باید از idempotency key درگاه استفاده و orphanها مدیریت شوند.
+- `returnUrl` از `request.url` ساخته می‌شود؛ پیش از اتصال درگاه واقعی بهتر است origin از متغیر محیطی معتبر (مثلاً `APP_URL`) گرفته شود.
+- رویداد بازپرداخت (`refunded`)، UI دکمه پرداخت، فاکتور رسمی و تحویل امن فایل/لایسنس هنوز پیاده نشده‌اند.
+- گردش کار CI اضافه شده اما اولین اجرای آن روی GitHub Actions پس از push باید بررسی شود؛ E2E مرورگر (Playwright) هنوز وجود ندارد.
+- در صورت تکرار `idempotencyKey` سفارش با payload متفاوت، همان سفارش اول برگردانده می‌شود (fingerprint ذخیره نمی‌شود).
+
+### تصمیم اجرای بعدی
+افزودن E2E Playwright برای مسیر «ورود → سبد → ثبت سفارش → سفارش‌های من → مدیریت/لغو» و سپس تحویل امن فایل/لایسنس/فاکتور (ادامه فاز ۲)؛ یا اتصال adapter واقعی درگاه با تنظیمات محیطی و UI پرداخت، یا شروع فاز ۳ (فروشندگان) بر اساس اولویت کسب‌وکار.

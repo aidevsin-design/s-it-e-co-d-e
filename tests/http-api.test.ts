@@ -5,6 +5,7 @@ import {
   assertSameOrigin,
   handleRouteError,
   readJsonBody,
+  readRawBody,
 } from "@/lib/http/api";
 
 function expectHttpError(fn: () => unknown, status: number): void {
@@ -89,6 +90,29 @@ describe("readJsonBody", () => {
       body: invalidUtf8,
     });
     await expectAsyncHttpError(readJsonBody(request, { maxBytes: 1_000 }), 400);
+  });
+});
+
+describe("readRawBody", () => {
+  it("بدنه خام را بدون نیاز به Content-Type JSON و بدون تغییر برمی‌گرداند", async () => {
+    const raw = '{"event":"paid","signature":"abc"}\n';
+    const request = makeRequest("http://localhost:3000/api/payments/webhook/test", { "content-type": "text/plain" }, raw);
+    await expect(readRawBody(request, { maxBytes: 1_000 })).resolves.toBe(raw);
+  });
+
+  it("بدنه خالی، UTF-8 نامعتبر و حجم بیش از سقف را رد می‌کند", async () => {
+    const empty = makeRequest("http://localhost:3000/api/payments/webhook/test", {});
+    await expectAsyncHttpError(readRawBody(empty, { maxBytes: 1_000 }), 400);
+
+    const invalidUtf8 = new Request("http://localhost:3000/api/payments/webhook/test", {
+      method: "POST",
+      headers: { "content-type": "application/octet-stream" },
+      body: new Uint8Array([0xff, 0xfe, 0x00]),
+    });
+    await expectAsyncHttpError(readRawBody(invalidUtf8, { maxBytes: 1_000 }), 400);
+
+    const tooLarge = makeRequest("http://localhost:3000/api/x", {}, "x".repeat(200));
+    await expectAsyncHttpError(readRawBody(tooLarge, { maxBytes: 100, errorMessage: "بزرگ است" }), 413);
   });
 });
 

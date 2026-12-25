@@ -181,4 +181,47 @@ export const MIGRATIONS: Migration[] = [
         WHERE idempotency_key IS NOT NULL;
     `,
   },
+  {
+    id: "0004_payments_foundation",
+    sql: /* sql */ `
+      CREATE TABLE IF NOT EXISTS payment_intents (
+        id TEXT PRIMARY KEY,
+        order_id TEXT NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+        provider TEXT NOT NULL,
+        provider_reference TEXT,
+        status TEXT NOT NULL DEFAULT 'pending'
+          CHECK (status IN ('pending', 'paid', 'failed', 'cancelled')),
+        amount BIGINT NOT NULL CHECK (amount >= 0),
+        currency TEXT NOT NULL DEFAULT 'IRT',
+        redirect_url TEXT,
+        failure_reason TEXT,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        paid_at TIMESTAMPTZ
+      );
+      CREATE INDEX IF NOT EXISTS payment_intents_order_id_idx ON payment_intents (order_id);
+      CREATE INDEX IF NOT EXISTS payment_intents_status_idx ON payment_intents (status);
+      CREATE UNIQUE INDEX IF NOT EXISTS payment_intents_provider_reference_uq
+        ON payment_intents (provider, provider_reference)
+        WHERE provider_reference IS NOT NULL;
+      -- در هر لحظه فقط یک تراکنش در انتظار برای هر سفارش مجاز است؛ پس از failed/cancelled تلاش تازه ممکن است.
+      CREATE UNIQUE INDEX IF NOT EXISTS payment_intents_active_order_uq
+        ON payment_intents (order_id)
+        WHERE status = 'pending';
+
+      CREATE TABLE IF NOT EXISTS payment_events (
+        id TEXT PRIMARY KEY,
+        provider TEXT NOT NULL,
+        event_id TEXT NOT NULL,
+        intent_id TEXT REFERENCES payment_intents(id) ON DELETE SET NULL,
+        order_id TEXT REFERENCES orders(id) ON DELETE SET NULL,
+        type TEXT NOT NULL,
+        metadata JSONB NOT NULL DEFAULT '{}'::JSONB,
+        processed_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        UNIQUE (provider, event_id)
+      );
+      CREATE INDEX IF NOT EXISTS payment_events_intent_idx ON payment_events (intent_id);
+      CREATE INDEX IF NOT EXISTS payment_events_order_idx ON payment_events (order_id);
+    `,
+  },
 ];

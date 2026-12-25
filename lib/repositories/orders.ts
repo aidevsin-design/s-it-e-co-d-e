@@ -376,20 +376,35 @@ export async function getOrderById(orderId: string): Promise<Order | null> {
  */
 export async function cancelOrderAsAdmin(orderId: string): Promise<Order | null> {
   const db = await getDb();
-  const updated = await db.query<{ id: string }>(
-    `UPDATE orders
-        SET status = 'cancelled',
-            updated_at = NOW()
-      WHERE id = $1 AND status = 'pending_payment'
-      RETURNING id`,
-    [orderId],
-  );
-  if (updated.rowCount === 0) {
-    const existing = await db.query<{ status: string }>("SELECT status FROM orders WHERE id = $1 LIMIT 1", [orderId]);
-    const row = existing.rows[0];
-    if (!row) return null;
-    throw new OrderWriteError("این سفارش دیگر در وضعیت «در انتظار پرداخت» نیست و قابل لغو نیست.", 409);
-  }
+  const outcome = await db.transaction(async (tx): Promise<{ found: boolean }> => {
+    const updated = await tx.query<{ id: string }>(
+      `UPDATE orders
+          SET status = 'cancelled',
+              updated_at = NOW()
+        WHERE id = $1 AND status = 'pending_payment'
+        RETURNING id`,
+      [orderId],
+    );
+    if (updated.rowCount === 0) {
+      const existing = await tx.query<{ status: string }>("SELECT status FROM orders WHERE id = $1 LIMIT 1", [orderId]);
+      const row = existing.rows[0];
+      if (!row) return { found: false };
+      throw new OrderWriteError("این سفارش دیگر در وضعیت «در انتظار پرداخت» نیست و قابل لغو نیست.", 409);
+    }
+
+    // اگر تراکنش پرداخت در انتظاری برای این سفارش ثبت شده باشد، هم‌زمان لغو می‌شود
+    // تا webhook دیرهنگام درگاه نتواند آن را پرداخت‌شده ثبت کند.
+    await tx.query(
+      `UPDATE payment_intents
+          SET status = 'cancelled',
+              failure_reason = 'سفارش توسط مدیر لغو شد.',
+              updated_at = NOW()
+        WHERE order_id = $1 AND status = 'pending'`,
+      [orderId],
+    );
+    return { found: true };
+  });
+  if (!outcome.found) return null;
   return getOrderById(orderId);
 }
 

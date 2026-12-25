@@ -64,13 +64,8 @@ export type ReadJsonOptions = {
   errorMessage?: string;
 };
 
-/**
- * خواندن بدنه JSON با سقف واقعی بایت‌ها (نه فقط اعتماد به هدر Content-Length).
- * بدنه بیش از حد مجاز، JSON نامعتبر و نوع محتوای غیر JSON همگی رد می‌شوند.
- */
-export async function readJsonBody(request: Request, options: ReadJsonOptions): Promise<unknown> {
+async function readRequestBytes(request: Request, options: ReadJsonOptions): Promise<Uint8Array> {
   const { maxBytes, errorMessage = "حجم درخواست بیش از حد مجاز است." } = options;
-  assertJsonContentType(request);
 
   const contentLengthHeader = request.headers.get("content-length");
   if (contentLengthHeader) {
@@ -113,6 +108,16 @@ export async function readJsonBody(request: Request, options: ReadJsonOptions): 
     merged.set(chunk, offset);
     offset += chunk.byteLength;
   }
+  return merged;
+}
+
+/**
+ * خواندن بدنه JSON با سقف واقعی بایت‌ها (نه فقط اعتماد به هدر Content-Length).
+ * بدنه بیش از حد مجاز، JSON نامعتبر و نوع محتوای غیر JSON همگی رد می‌شوند.
+ */
+export async function readJsonBody(request: Request, options: ReadJsonOptions): Promise<unknown> {
+  assertJsonContentType(request);
+  const merged = await readRequestBytes(request, options);
 
   let raw: unknown;
   try {
@@ -121,6 +126,19 @@ export async function readJsonBody(request: Request, options: ReadJsonOptions): 
     throw new HttpError(400, "ساختار JSON ارسالی معتبر نیست.");
   }
   return raw;
+}
+
+/**
+ * خواندن بدنه خام UTF-8 با سقف واقعی بایت‌ها؛ برای webhookها که باید امضا را
+ * روی بدنه خام و بدون تغییر بررسی کنند (Content-Type اجباری نیست).
+ */
+export async function readRawBody(request: Request, options: ReadJsonOptions): Promise<string> {
+  const merged = await readRequestBytes(request, options);
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(merged);
+  } catch {
+    throw new HttpError(400, "بدنه درخواست UTF-8 معتبر نیست.");
+  }
 }
 
 export function getClientIp(request: Request): string | null {
