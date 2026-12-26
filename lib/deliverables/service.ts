@@ -1,10 +1,10 @@
 import { createReadStream } from "node:fs";
-import path from "node:path";
 import { Readable } from "node:stream";
 import { getOrderById, getOrderByIdForUser } from "@/lib/repositories/orders";
 import {
   attachDeliverableContent,
   createDeliverablesForOrder,
+  DeliverableWriteError,
   getDeliverableById,
   listDeliverablesForOrder,
   markDeliverableDelivered,
@@ -13,6 +13,13 @@ import {
 } from "@/lib/repositories/deliverables";
 import type { Deliverable, DeliverableView, Order } from "@/lib/types";
 import { buildDownloadUrl, isDownloadExpired, verifyDownloadToken } from "./signed-url";
+import {
+  getDeliverablesRoot,
+  MAX_DELIVERABLE_FILE_BYTES,
+  removeUploadedDeliverableFile,
+  resolveWithinRoot,
+  storeUploadedDeliverableFile,
+} from "./storage";
 
 export class DeliverableAccessError extends Error {
   status: number;
@@ -36,12 +43,6 @@ export type ResolvedDownload = {
 };
 
 const DOWNLOADABLE_STATUSES = new Set(["available", "delivered"]);
-
-function getDeliverablesRoot(): string {
-  const configured = process.env.DELIVERABLES_ROOT?.trim();
-  if (configured) return path.resolve(configured);
-  return path.resolve(process.cwd(), "data", "deliverables");
-}
 
 function isViewable(deliverable: Deliverable): boolean {
   return DOWNLOADABLE_STATUSES.has(deliverable.status);
@@ -130,9 +131,8 @@ export async function resolveDeliverableDownload(
   }
 
   const root = getDeliverablesRoot();
-  const absolutePath = path.resolve(root, deliverable.filePath);
-  const rootWithSep = root.endsWith(path.sep) ? root : root + path.sep;
-  if (absolutePath !== root && !absolutePath.startsWith(rootWithSep)) {
+  const absolutePath = resolveWithinRoot(root, deliverable.filePath);
+  if (!absolutePath) {
     throw new DeliverableAccessError("مسیر فایل مجاز نیست.", 400, "DELIVERABLE_PATH_INVALID");
   }
 
@@ -151,16 +151,77 @@ export async function markDeliverableDownloaded(deliverableId: string): Promise<
 /** ساخت Response دانلود فایل با هدرهای امن (بدون کش، پیوست). */
 export function buildFileDownloadResponse(absolutePath: string, downloadName: string): Response {
   const stream = Readable.toWeb(createReadStream(absolutePath)) as ReadableStream;
-  const safeName = downloadName.replace(/[\r\n"\\]/g, "_").slice(0, 120) || "download";
+  const cleaned = (downloadName || "").replace(/[\r\n"\\]/g, "_").trim().slice(0, 120) || "download";
+  // هدرهای HTTP فقط ASCII/ByteString می‌پذیرند؛ نام غیرلاتین با RFC 5987 (filename*) ارسال می‌شود.
+  const asciiFallback = cleaned.replace(/[^\x20-\x7e]/g, "_").replace(/["\\]/g, "_").trim() || "download";
+  let encoded = "download";
+  try {
+    encoded = encodeURIComponent(cleaned).replace(
+      /['()*]/g,
+      (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`,
+    );
+  } catch {
+    encoded = "download";
+  }
   return new Response(stream, {
     status: 200,
     headers: {
       "Content-Type": "application/octet-stream",
-      "Content-Disposition": `attachment; filename="${safeName}"`,
+      "Content-Disposition": `attachment; filename="${asciiFallback}"; filename*=UTF-8''${encoded}`,
       "Cache-Control": "private, no-store",
       "X-Content-Type-Options": "nosniff",
     },
   });
+}
+
+export type DeliverableUploadPayload = {
+  originalName: string;
+  bytes: Uint8Array;
+  size: number;
+};
+
+/**
+ * آپلود امن فایل تحویل توسط مدیر: فقط برای مورد نوع file در وضعیت pending/available.
+ * فایل در DELIVERABLES_ROOT/uploads ذخیره و مسیر نسبی آن ثبت می‌شود؛ در صورت جایگزینی،
+ * فایل آپلود قبلی (فقط داخل پوشه uploads) حذف می‌شود.
+ */
+export async function uploadDeliverableFileAsAdmin(
+  deliverableId: string,
+  upload: DeliverableUploadPayload,
+): Promise<Deliverable | null> {
+  const current = await getDeliverableById(deliverableId);
+  if (!current) return null;
+  if (current.type !== "file") {
+    throw new DeliverableWriteError("آپلود فایل فقط برای مورد تحویل از نوع «فایل» مجاز است.", 409, "DELIVERABLE_NOT_FILE");
+  }
+  if (current.status === "revoked") {
+    throw new DeliverableWriteError("این مورد تحویل لغو شده است و قابل ویرایش نیست.", 409, "DELIVERABLE_REVOKED");
+  }
+  if (current.status === "delivered") {
+    throw new DeliverableWriteError("این مورد قبلاً تحویل داده شده است.", 409, "DELIVERABLE_DELIVERED");
+  }
+  if (upload.size <= 0 || upload.bytes.byteLength === 0) {
+    throw new DeliverableWriteError("فایل ارسالی خالی است.", 400, "FILE_EMPTY");
+  }
+  if (upload.size > MAX_DELIVERABLE_FILE_BYTES || upload.bytes.byteLength > MAX_DELIVERABLE_FILE_BYTES) {
+    throw new DeliverableWriteError("حجم فایل بیشتر از سقف ۲۵ مگابایت است.", 413, "FILE_TOO_LARGE");
+  }
+
+  const stored = await storeUploadedDeliverableFile(deliverableId, upload.originalName, upload.bytes);
+  try {
+    const updated = await attachDeliverableContent(deliverableId, { filePath: stored.filePath });
+    if (!updated) {
+      await removeUploadedDeliverableFile(stored.filePath);
+      return null;
+    }
+    if (current.filePath && current.filePath !== stored.filePath) {
+      await removeUploadedDeliverableFile(current.filePath);
+    }
+    return updated;
+  } catch (error) {
+    await removeUploadedDeliverableFile(stored.filePath);
+    throw error;
+  }
 }
 
 /** افزودن محتوای تحویل توسط مدیر. */

@@ -59,6 +59,13 @@ export function assertJsonContentType(request: Request): void {
   }
 }
 
+export function assertMultipartContentType(request: Request): void {
+  const contentType = request.headers.get("content-type") ?? "";
+  if (!contentType.toLowerCase().startsWith("multipart/form-data")) {
+    throw new HttpError(415, "نوع محتوای درخواست باید multipart/form-data باشد.");
+  }
+}
+
 export type ReadJsonOptions = {
   maxBytes: number;
   errorMessage?: string;
@@ -129,7 +136,7 @@ export async function readJsonBody(request: Request, options: ReadJsonOptions): 
 }
 
 /**
- * خواندن بدنه خام UTF-8 با سقف واقعی بایت‌ها؛ برای webhookها که باید امضا را
+ * خواندن بدنه متنی خام با سقف واقعی بایت‌ها؛ برای webhookها که باید امضا را
  * روی بدنه خام و بدون تغییر بررسی کنند (Content-Type اجباری نیست).
  */
 export async function readRawBody(request: Request, options: ReadJsonOptions): Promise<string> {
@@ -138,6 +145,22 @@ export async function readRawBody(request: Request, options: ReadJsonOptions): P
     return new TextDecoder("utf-8", { fatal: true }).decode(merged);
   } catch {
     throw new HttpError(400, "بدنه درخواست UTF-8 معتبر نیست.");
+  }
+}
+
+/**
+ * خواندن FormData (multipart/form-data) با سقف واقعی بایت‌ها.
+ * ابتدا بدنه خام با همان محدودیت streaming خوانده می‌شود تا بدنه بزرگ حافظه را اشغال نکند،
+ * سپس با همان Content-Type (شامل boundary) پارس می‌شود.
+ */
+export async function readMultipartFormData(request: Request, options: ReadJsonOptions): Promise<FormData> {
+  assertMultipartContentType(request);
+  const contentType = request.headers.get("content-type") ?? "";
+  const merged = await readRequestBytes(request, options);
+  try {
+    return await new Response(new Uint8Array(merged), { headers: { "content-type": contentType } }).formData();
+  } catch {
+    throw new HttpError(400, "ساختار فرم ارسالی معتبر نیست.");
   }
 }
 

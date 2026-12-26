@@ -962,6 +962,98 @@ a.s-order-item-title:hover { color: var(--s-brand-strong); }
 .ao-cancel-btn:hover:not(:disabled) { background: #fdf0ee; }
 
 /* -------------------------------------------------------------------------- */
+/*                    مدیریت تحویل‌ها در جزئیات سفارش ادمین                   */
+/* -------------------------------------------------------------------------- */
+.ad-panel {
+  margin-top: 12px;
+  padding: 16px;
+  border-radius: 14px;
+  border: 1px solid #e1eae7;
+  background: #fff;
+}
+.ad-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.ad-head h3 { margin: 0 0 4px; font-size: 0.86rem; font-weight: 900; color: #18211f; }
+.ad-head p { margin: 0; max-width: 72ch; font-size: 0.74rem; line-height: 1.85; color: #6a7874; }
+.ad-panel .a-status { margin-bottom: 12px; padding: 9px 12px; border-radius: 11px; font-size: 0.78rem; }
+.ad-loading,
+.ad-empty,
+.ad-error {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 11px;
+  background: #f8faf9;
+  border: 1px solid #e8efec;
+  font-size: 0.76rem;
+  line-height: 1.8;
+  color: #51615d;
+}
+.ad-error { background: #fdf0ee; border-color: #f4d9d4; color: #b25546; }
+.ad-spin { animation: ad-spin 1s linear infinite; }
+@keyframes ad-spin {
+  to { transform: rotate(360deg); }
+}
+.ad-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.ad-item {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: #f8faf9;
+  border: 1px solid #e8efec;
+}
+.ad-item.is-revoked { opacity: 0.78; }
+.ad-item-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.ad-item-title { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
+.ad-item-title strong { font-size: 0.82rem; font-weight: 800; color: #18211f; }
+.ad-type {
+  font-size: 0.66rem;
+  font-weight: 800;
+  color: #51615d;
+  border: 1px solid #d7e2de;
+  border-radius: 999px;
+  padding: 2px 8px;
+  background: #fff;
+}
+.ad-meta { font-size: 0.66rem; color: #7a8784; }
+.ad-status {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 0.66rem;
+  font-weight: 800;
+  white-space: nowrap;
+  border: 1px solid transparent;
+}
+.ad-status.is-pending { background: #fdf4e3; color: #a06a12; border-color: #f4e1bf; }
+.ad-status.is-available { background: #e8f7ef; color: #1a7a58; border-color: #cfeada; }
+.ad-status.is-delivered { background: #eaf2fd; color: #245fa8; border-color: #cfe0f6; }
+.ad-status.is-revoked { background: #fdf0ee; color: #b25546; border-color: #f4d9d4; }
+.ad-body { display: flex; flex-direction: column; gap: 8px; }
+.ad-note { margin: 0; font-size: 0.74rem; line-height: 1.8; color: #6a7874; }
+.ad-hint { margin: 0; font-size: 0.68rem; line-height: 1.8; color: #879692; }
+.ad-form { display: flex; flex-direction: column; gap: 6px; }
+.ad-inline { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ad-label { display: inline-flex; align-items: center; gap: 5px; font-size: 0.72rem; font-weight: 800; color: #3d4d49; }
+.ad-input { flex: 1 1 220px; min-height: 36px; padding: 7px 10px; font-size: 0.78rem; border-radius: 10px; }
+.ad-textarea { width: 100%; min-height: 72px; padding: 8px 10px; font-family: inherit; font-size: 0.78rem; line-height: 1.8; border-radius: 10px; resize: vertical; }
+.ad-upload-form { flex-direction: row; align-items: center; flex-wrap: wrap; gap: 8px; }
+.ad-file-input { flex: 1 1 220px; min-width: 0; font-size: 0.74rem; color: #3d4d49; }
+.ad-item-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.ad-revoke-btn { color: #b25546; border-color: #f0cfc9; background: #fff; }
+.ad-revoke-btn:hover:not(:disabled) { background: #fdf0ee; }
+
+/* -------------------------------------------------------------------------- */
 /*                                 Responsive                                 */
 /* -------------------------------------------------------------------------- */
 @media (max-width: 1080px) {
@@ -975,6 +1067,9 @@ a.s-order-item-title:hover { color: var(--s-brand-strong); }
   .s-login-aside { display: none; }
   .s-order-detail-grid { grid-template-columns: 1fr; }
   .ao-detail { grid-template-columns: 1fr; }
+  .ad-head { flex-direction: column; align-items: stretch; }
+  .ad-upload-form { flex-direction: column; align-items: stretch; }
+  .ad-item-actions { justify-content: flex-start; }
   .a-admin-bar { padding: 10px 16px; gap: 10px; }
   .a-admin-user-copy { display: none; }
 }

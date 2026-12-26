@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
+import { access, mkdtemp, mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import type { NextResponse } from "next/server";
@@ -26,6 +26,7 @@ vi.mock("next/headers", () => ({
 
 import { POST as loginPOST } from "@/app/api/auth/login/route";
 import { PATCH as adminDeliverablePATCH } from "@/app/api/admin/deliverables/[id]/route";
+import { POST as adminDeliverableUploadPOST } from "@/app/api/admin/deliverables/[id]/upload/route";
 import { GET as downloadGET } from "@/app/api/deliverables/[id]/download/route";
 import { GET as orderDeliverablesGET } from "@/app/api/orders/[id]/deliverables/route";
 import { SESSION_COOKIE } from "@/lib/auth/users";
@@ -38,6 +39,15 @@ import {
   signDownloadToken,
   verifyDownloadToken,
 } from "@/lib/deliverables/signed-url";
+import { uploadDeliverableFileAsAdmin } from "@/lib/deliverables/service";
+import {
+  isUploadPath,
+  MAX_DELIVERABLE_FILE_BYTES,
+  removeUploadedDeliverableFile,
+  resolveWithinRoot,
+  sanitizeUploadFileName,
+  storeUploadedDeliverableFile,
+} from "@/lib/deliverables/storage";
 import { handlePaymentWebhook, startOrderPaymentForUser } from "@/lib/payments/service";
 import type { PaymentProvider, VerifiedPaymentEvent } from "@/lib/payments/provider";
 import { createDeliverablesForOrder, listDeliverablesForOrder } from "@/lib/repositories/deliverables";
@@ -109,6 +119,32 @@ async function countAudit(action: string, entityId: string): Promise<number> {
 function localPath(url: string): string {
   const parsed = new URL(url, ORIGIN);
   return `${parsed.pathname}${parsed.search}`;
+}
+
+function makeUploadRequest(
+  deliverableId: string,
+  options: {
+    file?: { name: string; content: string };
+    origin?: string | null;
+    jsonBody?: string;
+  } = {},
+): Request {
+  const headers: Record<string, string> = {
+    "x-forwarded-host": "localhost:3000",
+  };
+  if (options.origin !== null) headers.origin = options.origin ?? ORIGIN;
+  const url = `${ORIGIN}/api/admin/deliverables/${encodeURIComponent(deliverableId)}/upload`;
+
+  if (options.jsonBody !== undefined) {
+    headers["content-type"] = "application/json";
+    return new Request(url, { method: "POST", headers, body: options.jsonBody });
+  }
+
+  const form = new FormData();
+  if (options.file) {
+    form.append("file", new Blob([options.file.content]), options.file.name);
+  }
+  return new Request(url, { method: "POST", headers, body: form });
 }
 
 function createFakeProvider(): PaymentProvider & { setEvent(event: VerifiedPaymentEvent): void } {
@@ -579,6 +615,317 @@ describe("deliverables API", () => {
       expect(item.downloadUrl).toBeNull();
       expect(item.serviceNote).toBeNull();
     }
+  });
+
+  it("آپلود فایل تحویل: RBAC، Origin، نوع محتوا، فیلد نامعتبر، سقف حجم و شناسه ناموجود", async () => {
+    const order = await createPaidOrder("digital-store-pro");
+    const created = await createDeliverablesForOrder(order.id);
+    const fileDeliverable = created.find((item) => item.type === "file")!;
+    const licenseDeliverable = created.find((item) => item.type === "license")!;
+    const ctx = contextFor(fileDeliverable.id);
+    const sample = { file: { name: "guide.txt", content: "GUIDE" } };
+
+    // بدون نشست
+    expect((await adminDeliverableUploadPOST(makeUploadRequest(fileDeliverable.id, sample), ctx)).status).toBe(401);
+
+    // خریدار اجازه آپلود ندارد
+    await loginAs(BUYER.identifier, BUYER.password);
+    expect((await adminDeliverableUploadPOST(makeUploadRequest(fileDeliverable.id, sample), ctx)).status).toBe(403);
+
+    await loginAs(ADMIN.identifier, ADMIN.password);
+
+    // Origin ناهمسان
+    const badOrigin = await adminDeliverableUploadPOST(
+      makeUploadRequest(fileDeliverable.id, { ...sample, origin: "http://evil.example" }),
+      ctx,
+    );
+    expect(badOrigin.status).toBe(403);
+
+    // Content-Type غیر multipart
+    const badType = await adminDeliverableUploadPOST(
+      makeUploadRequest(fileDeliverable.id, { origin: ORIGIN, jsonBody: JSON.stringify({ file: "x" }) }),
+      ctx,
+    );
+    expect(badType.status).toBe(415);
+
+    // فیلد file متنی است نه فایل
+    const textForm = new FormData();
+    textForm.append("file", "just-text");
+    const textField = await adminDeliverableUploadPOST(
+      new Request(`${ORIGIN}/api/admin/deliverables/${fileDeliverable.id}/upload`, {
+        method: "POST",
+        headers: { origin: ORIGIN, "x-forwarded-host": "localhost:3000" },
+        body: textForm,
+      }),
+      ctx,
+    );
+    expect(textField.status).toBe(400);
+    expect((await textField.json()).code).toBe("FILE_REQUIRED");
+
+    // فرم بدون فیلد فایل
+    const emptyForm = await adminDeliverableUploadPOST(
+      new Request(`${ORIGIN}/api/admin/deliverables/${fileDeliverable.id}/upload`, {
+        method: "POST",
+        headers: { origin: ORIGIN, "x-forwarded-host": "localhost:3000" },
+        body: new FormData(),
+      }),
+      ctx,
+    );
+    expect(emptyForm.status).toBe(400);
+    expect((await emptyForm.json()).code).toBe("FILE_REQUIRED");
+
+    // فایل خالی
+    const emptyFile = await adminDeliverableUploadPOST(
+      makeUploadRequest(fileDeliverable.id, { file: { name: "empty.txt", content: "" } }),
+      ctx,
+    );
+    expect(emptyFile.status).toBe(400);
+    expect((await emptyFile.json()).code).toBe("FILE_EMPTY");
+
+    // سقف حجم بر اساس Content-Length (قبل از خواندن بدنه)
+    const declared = new Request(`${ORIGIN}/api/admin/deliverables/${fileDeliverable.id}/upload`, {
+      method: "POST",
+      headers: {
+        origin: ORIGIN,
+        "x-forwarded-host": "localhost:3000",
+        "content-type": "multipart/form-data; boundary=kodra",
+        "content-length": String(MAX_DELIVERABLE_FILE_BYTES * 2),
+      },
+      body: "--kodra--",
+    });
+    const tooLarge = await adminDeliverableUploadPOST(declared, ctx);
+    expect(tooLarge.status).toBe(413);
+    expect((await tooLarge.json()).error).toBeTruthy();
+
+    // شناسه ناموجود
+    const unknown = await adminDeliverableUploadPOST(makeUploadRequest("dl-missing", sample), contextFor("dl-missing"));
+    expect(unknown.status).toBe(404);
+
+    // مورد غیر فایل (لایسنس)
+    const nonFile = await adminDeliverableUploadPOST(
+      makeUploadRequest(licenseDeliverable.id, sample),
+      contextFor(licenseDeliverable.id),
+    );
+    expect(nonFile.status).toBe(409);
+    expect((await nonFile.json()).code).toBe("DELIVERABLE_NOT_FILE");
+
+    // هیچ موردی در این خطاها تغییر نکرده و Audit ثبت نشده است
+    const stillPending = await listDeliverablesForOrder(order.id);
+    expect(stillPending.find((item) => item.id === fileDeliverable.id)?.status).toBe("pending");
+    expect(stillPending.find((item) => item.id === fileDeliverable.id)?.filePath).toBeNull();
+    expect(await countAudit("deliverable.upload", fileDeliverable.id)).toBe(0);
+  });
+
+  it("آپلود ادمین: ذخیره امن، دانلود خریدار، جایگزینی، لغو و Audit", async () => {
+    const order = await createPaidOrder("digital-store-pro");
+    const created = await createDeliverablesForOrder(order.id);
+    const fileDeliverable = created.find((item) => item.type === "file")!;
+    const ctx = contextFor(fileDeliverable.id);
+
+    await loginAs(ADMIN.identifier, ADMIN.password);
+
+    // نام ناامن: تلاش برای traversal و کاراکترهای غیرمجاز ویندوز
+    const unsafeName = "../../evil\\..\\report<1>:*.txt";
+    const firstContent = "KODRA-FIRST-CONTENT-123";
+    const upload1 = await adminDeliverableUploadPOST(
+      makeUploadRequest(fileDeliverable.id, { file: { name: unsafeName, content: firstContent } }),
+      ctx,
+    );
+    expect(upload1.status).toBe(200);
+    const body1 = await upload1.json();
+    expect(body1.ok).toBe(true);
+    expect(body1.deliverable).toMatchObject({ id: fileDeliverable.id, status: "available" });
+    const firstPath: string = body1.deliverable.filePath;
+    expect(firstPath).toMatch(new RegExp(`^uploads/${fileDeliverable.id}/[a-f0-9]{16}/`));
+    expect(firstPath).not.toContain("..");
+    expect(firstPath.endsWith(sanitizeUploadFileName(unsafeName))).toBe(true);
+    expect(await readFile(path.join(tempRoot, firstPath), "utf8")).toBe(firstContent);
+    expect(await countAudit("deliverable.upload", fileDeliverable.id)).toBe(1);
+
+    // خریدار فایل را می‌بیند و دانلود می‌کند
+    await loginAs(BUYER.identifier, BUYER.password);
+    const listRes = await orderDeliverablesGET(
+      makeRequest(`/api/orders/${order.id}/deliverables`),
+      contextFor(order.id),
+    );
+    expect(listRes.status).toBe(200);
+    const listBody = await listRes.json();
+    const view = listBody.deliverables.find((item: { id: string }) => item.id === fileDeliverable.id);
+    expect(view).toMatchObject({ status: "available", filePath: null });
+    expect(view.downloadUrl).toMatch(/^\/api\/deliverables\/.+\/download\?expires=\d+&token=[a-f0-9]{64}$/);
+
+    const download = await downloadGET(makeRequest(localPath(view.downloadUrl), { origin: null }), ctx);
+    expect(download.status).toBe(200);
+    expect(await download.text()).toBe(firstContent);
+    expect(download.headers.get("content-disposition")).toContain("attachment;");
+    expect(download.headers.get("content-disposition")).toContain("filename*=UTF-8''");
+    expect(download.headers.get("cache-control")).toBe("private, no-store");
+    expect(download.headers.get("x-content-type-options")).toBe("nosniff");
+
+    // پس از دانلود مشتری، مورد delivered می‌شود و جایگزینی مجاز نیست
+    await loginAs(ADMIN.identifier, ADMIN.password);
+    const afterDelivered = await adminDeliverableUploadPOST(
+      makeUploadRequest(fileDeliverable.id, { file: { name: "second.txt", content: "SECOND" } }),
+      ctx,
+    );
+    expect(afterDelivered.status).toBe(409);
+    expect((await afterDelivered.json()).code).toBe("DELIVERABLE_DELIVERED");
+    expect(await readFile(path.join(tempRoot, firstPath), "utf8")).toBe(firstContent);
+
+    // سفارش دیگر برای بررسی جایگزینی در وضعیت available
+    const replacementOrder = await createPaidOrder("admin-dashboard-kit");
+    const replacement = (await createDeliverablesForOrder(replacementOrder.id)).find(
+      (item) => item.type === "file",
+    )!;
+    const rctx = contextFor(replacement.id);
+
+    const upA = await adminDeliverableUploadPOST(
+      makeUploadRequest(replacement.id, { file: { name: "first-version.txt", content: "VERSION-ONE" } }),
+      rctx,
+    );
+    expect(upA.status).toBe(200);
+    const pathA: string = (await upA.json()).deliverable.filePath;
+    expect(await readFile(path.join(tempRoot, pathA), "utf8")).toBe("VERSION-ONE");
+
+    const upB = await adminDeliverableUploadPOST(
+      makeUploadRequest(replacement.id, { file: { name: "دوم-نسخه.txt", content: "VERSION-TWO" } }),
+      rctx,
+    );
+    expect(upB.status).toBe(200);
+    const pathB: string = (await upB.json()).deliverable.filePath;
+    expect(pathB).not.toBe(pathA);
+    expect(pathB).toMatch(new RegExp(`^uploads/${replacement.id}/[a-f0-9]{16}/`));
+    expect(pathB.endsWith(sanitizeUploadFileName("دوم-نسخه.txt"))).toBe(true);
+    expect(await readFile(path.join(tempRoot, pathB), "utf8")).toBe("VERSION-TWO");
+    await expect(stat(path.join(tempRoot, pathA))).rejects.toMatchObject({ code: "ENOENT" });
+    await expect(access(path.dirname(path.join(tempRoot, pathA)))).rejects.toThrow();
+    expect(await countAudit("deliverable.upload", replacement.id)).toBe(2);
+
+    // لغو تحویل: آپلود بعدی رد می‌شود و فایل فعلی دست‌نخورده می‌ماند
+    const revoke = await adminDeliverablePATCH(
+      makeRequest(`/api/admin/deliverables/${replacement.id}`, {
+        method: "PATCH",
+        body: { action: "revoke" },
+      }),
+      rctx,
+    );
+    expect(revoke.status).toBe(200);
+
+    const afterRevoke = await adminDeliverableUploadPOST(
+      makeUploadRequest(replacement.id, { file: { name: "third.txt", content: "VERSION-THREE" } }),
+      rctx,
+    );
+    expect(afterRevoke.status).toBe(409);
+    expect((await afterRevoke.json()).code).toBe("DELIVERABLE_REVOKED");
+    expect(await readFile(path.join(tempRoot, pathB), "utf8")).toBe("VERSION-TWO");
+    expect(await countAudit("deliverable.upload", replacement.id)).toBe(2);
+  });
+});
+
+describe("deliverables storage helpers", () => {
+  it("resolveWithinRoot مسیرهای مجاز را برمی‌گرداند و traversal/مطلق/ریشه را رد می‌کند", () => {
+    expect(resolveWithinRoot(tempRoot, "uploads/a.txt")).toBe(path.resolve(tempRoot, "uploads", "a.txt"));
+    expect(resolveWithinRoot(tempRoot, "../outside.txt")).toBeNull();
+    expect(resolveWithinRoot(tempRoot, "uploads/../../outside.txt")).toBeNull();
+    expect(resolveWithinRoot(tempRoot, path.join(tempRoot, "a.txt"))).toBeNull();
+    expect(resolveWithinRoot(tempRoot, "")).toBeNull();
+    expect(resolveWithinRoot(tempRoot, ".")).toBeNull();
+  });
+
+  it("sanitizeUploadFileName نام فایل را امن می‌کند", () => {
+    expect(sanitizeUploadFileName("../../secret.txt")).toBe("secret.txt");
+    expect(sanitizeUploadFileName('a<b>c:d"e|f?g*h.txt')).toBe("a-b-c-d-e-f-g-h.txt");
+    expect(sanitizeUploadFileName("con.txt")).toBe("file-con.txt");
+    expect(sanitizeUploadFileName("...")).toBe("file.bin");
+    expect(sanitizeUploadFileName("")).toBe("file.bin");
+    expect(sanitizeUploadFileName("  راهنمای نصب نسخه ۲.pdf  ")).toBe("راهنمای نصب نسخه ۲.pdf");
+    expect(sanitizeUploadFileName("x".repeat(300))).toHaveLength(120);
+  });
+
+  it("isUploadPath فقط مسیرهای واقعی داخل uploads را می‌پذیرد", () => {
+    expect(isUploadPath("uploads/dl-1/token/file.txt")).toBe(true);
+    expect(isUploadPath("uploads/../secret.txt")).toBe(false);
+    expect(isUploadPath("secret.txt")).toBe(false);
+    expect(isUploadPath(null)).toBe(false);
+  });
+
+  it("ذخیره و حذف فایل آپلودشده: نام یکتا، محتوای صحیح، پاک‌سازی پوشه خالی و محدود به uploads", async () => {
+    const deliverableId = "dl-storage-1";
+    const firstBytes = new TextEncoder().encode("GUIDE-BYTES");
+    const stored = await storeUploadedDeliverableFile(deliverableId, "../Guide Final.PDF", firstBytes);
+    expect(stored.filePath).toMatch(/^uploads\/dl-storage-1\/[a-f0-9]{16}\/Guide Final\.PDF$/);
+    expect(stored.bytes).toBe(firstBytes.byteLength);
+    expect(await readFile(stored.absolutePath, "utf8")).toBe("GUIDE-BYTES");
+
+    // دو ذخیره با نام یکسان مسیر یکسان نمی‌سازند
+    const second = await storeUploadedDeliverableFile(
+      deliverableId,
+      "Guide Final.PDF",
+      new TextEncoder().encode("SECOND"),
+    );
+    expect(second.filePath).not.toBe(stored.filePath);
+
+    await removeUploadedDeliverableFile(stored.filePath);
+    await expect(stat(stored.absolutePath)).rejects.toMatchObject({ code: "ENOENT" });
+    await expect(access(path.dirname(stored.absolutePath))).rejects.toThrow();
+    // فایل ذخیره دیگر دست‌نخورده می‌ماند
+    expect((await stat(second.absolutePath)).isFile()).toBe(true);
+
+    await removeUploadedDeliverableFile(second.filePath);
+    await expect(stat(path.join(tempRoot, "uploads", deliverableId))).rejects.toMatchObject({ code: "ENOENT" });
+
+    // مسیر خارج از uploads حذف نمی‌شود
+    const outside = path.join(tempRoot, "keep-me.txt");
+    await writeFile(outside, "KEEP", "utf8");
+    await removeUploadedDeliverableFile("keep-me.txt");
+    expect(await readFile(outside, "utf8")).toBe("KEEP");
+
+    await expect(
+      storeUploadedDeliverableFile("../escape", "a.txt", new Uint8Array([1])),
+    ).rejects.toThrow();
+  });
+});
+
+describe("uploadDeliverableFileAsAdmin", () => {
+  it("فایل خالی و بیش از سقف حجم را رد می‌کند و برای مورد غیر فایل/ناموجود خطای مناسب می‌دهد", async () => {
+    const order = await createPaidOrder("digital-store-pro");
+    const created = await createDeliverablesForOrder(order.id);
+    const fileDeliverable = created.find((item) => item.type === "file")!;
+    const licenseDeliverable = created.find((item) => item.type === "license")!;
+
+    await expect(
+      uploadDeliverableFileAsAdmin(fileDeliverable.id, { originalName: "empty.txt", bytes: new Uint8Array(0), size: 0 }),
+    ).rejects.toMatchObject({ name: "DeliverableWriteError", status: 400, code: "FILE_EMPTY" });
+
+    await expect(
+      uploadDeliverableFileAsAdmin(fileDeliverable.id, {
+        originalName: "big.bin",
+        bytes: new Uint8Array([1, 2, 3]),
+        size: MAX_DELIVERABLE_FILE_BYTES + 1,
+      }),
+    ).rejects.toMatchObject({ name: "DeliverableWriteError", status: 413, code: "FILE_TOO_LARGE" });
+
+    expect(
+      await uploadDeliverableFileAsAdmin("dl-missing", {
+        originalName: "a.txt",
+        bytes: new Uint8Array([1]),
+        size: 1,
+      }),
+    ).toBeNull();
+
+    await expect(
+      uploadDeliverableFileAsAdmin(licenseDeliverable.id, {
+        originalName: "a.txt",
+        bytes: new Uint8Array([1]),
+        size: 1,
+      }),
+    ).rejects.toMatchObject({ name: "DeliverableWriteError", status: 409, code: "DELIVERABLE_NOT_FILE" });
+
+    // هیچ فایلی برای این موارد ذخیره نشده و وضعیت تغییر نکرده است
+    await expect(stat(path.join(tempRoot, "uploads", fileDeliverable.id))).rejects.toMatchObject({ code: "ENOENT" });
+    const after = await listDeliverablesForOrder(order.id);
+    expect(after.find((item) => item.id === fileDeliverable.id)?.status).toBe("pending");
+    expect(after.find((item) => item.id === fileDeliverable.id)?.filePath).toBeNull();
   });
 });
 

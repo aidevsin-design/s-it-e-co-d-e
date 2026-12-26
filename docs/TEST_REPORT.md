@@ -1,5 +1,51 @@
 # Test Report
 
+## اجرای 6 — 2026-12-26
+
+### محیط
+- OS: Windows (win32)
+- Node: v22.21.0 / npm (lockfile موجود)
+- Command runner: `npm.cmd` (PowerShell)
+- DB تست: PGlite حافظه‌ای (`memory://`)؛ smoke: build تولیدی + PGlite فایل موقت + ریشه فایل تحویل موقت
+
+### نتایج
+- `npm.cmd run typecheck` ✅ PASS
+- `npm.cmd run lint` ✅ PASS (بدون خطا و بدون هشدار)
+- `npm.cmd run test` ✅ PASS
+  - Test Files: 8 passed (8)
+  - Tests: 128 passed (128)
+  - Duration: 50.05s
+- `npm.cmd run build` ✅ PASS (Next.js 16.5.3 Turbopack؛ مسیر جدید `/api/admin/deliverables/[id]/upload` در خروجی build دیده شد)
+- `npm.cmd run db:migrate` روی `.data/pglite` ✅ PASS (بدون migration جدید؛ هر ۵ migration قبلی اعمال‌شده و اجرا idempotent است)
+- HTTP smoke آپلود/تحویل روی `next start` تولیدی (پورت 3110، DB موقت، `DELIVERABLES_ROOT` موقت) ✅ PASS — ۳۸/۳۸ بررسی:
+  - آماده‌بودن سرور (`GET /api/products` = 200)، `401` مهمان برای فهرست تحویل و آپلود
+  - ورود خریدار + مشاهده سفارش `paid` (fixture موقت `KD-001001`) با دو تحویل `pending` (فایل/لایسنس) و پنهان‌بودن کامل محتوا (`downloadUrl`/`licenseKey`/`filePath` = null)
+  - `403` خریدار برای آپلود ادمین؛ ساخت سفارش جدید `pending_payment` با شماره خوانا `KD-001002`، نداشتن تحویل، `503 PAYMENT_DISABLED` در شروع پرداخت، `enabled: false` و باقی‌ماندن سفارش در `pending_payment`
+  - ورود ادمین؛ `403` Origin نامعتبر، `415` Content-Type غیر multipart، `400 FILE_EMPTY` فایل خالی، `409 DELIVERABLE_NOT_FILE` برای مورد لایسنس، `404` شناسه ناموجود
+  - آپلود موفق با نام ناامن فارسی `../../راهنما<1>:*.txt`: `200` و وضعیت `available`، ذخیره در `uploads/<deliverableId>/<token>/راهنما-1---.txt` و وجود فایل در `DELIVERABLES_ROOT`
+  - نمای خریدار: `available` + `downloadUrl` امضاشده (`expires` + `token` ۶۴ رقمی) و `filePath` null
+  - دانلود مهمان با لینک امضاشده: `200` با محتوای دقیق، هدرهای `Content-Disposition: attachment` با `filename*=UTF-8''...` فارسی، `Content-Type: application/octet-stream`، `Cache-Control: private, no-store`، `X-Content-Type-Options: nosniff`
+  - تغییر خودکار به `delivered` با `deliveredAt`؛ آپلود دوباره روی `delivered` → `409 DELIVERABLE_DELIVERED`
+  - ثبت کلید لایسنس با `PATCH` ادمین → `200 available` و نمایش کلید به خریدار
+  - رندر صفحه `/orders/[id]` خریدار با بخش «تحویل و دانلود» و صفحه `/admin/orders` ادمین با عبارت مدیریت تحویل و شماره سفارش؛ API ادمین سفارش `paid` را با اطلاعات مشتری برمی‌گرداند
+  - لغو لایسنس و فایل → `200 revoked`؛ لینک امضاشده قبلی → `410 DELIVERABLE_REVOKED`؛ توکن دستکاری‌شده → `400 DOWNLOAD_TOKEN_INVALID`؛ آپلود روی لغوشده → `409 DELIVERABLE_REVOKED`؛ نمای خریدار پس از لغو بدون کلید/لینک/مسیر
+  - فروشنده غیرمالک → `404` برای فهرست تحویل
+
+### تغییرات تست این اجرا
+- `tests/deliverables.test.ts` از ۷ به ۱۴ تست رسید (۷ تست جدید):
+  - آپلود API: `401` مهمان، `403` خریدار، `403` Origin نامعتبر، `415` Content-Type غیر multipart، `400 FILE_REQUIRED` برای فیلد متنی/فرم بدون فایل، `400 FILE_EMPTY`، `413` بر اساس `Content-Length`، `404` شناسه ناموجود، `409 DELIVERABLE_NOT_FILE` برای لایسنس، و بدون تغییر وضعیت/Audit
+  - چرخه کامل آپلود ادمین: نام ناامن → مسیر `uploads/<id>/<token>/<safeName>`، ذخیره محتوا، Audit `deliverable.upload`، نمای خریدار با لینک امضاشده و `filePath` پنهان، دانلود واقعی با هدرهای امن و `filename*`، `delivered` شدن، رد جایگزینی پس از `delivered`، جایگزینی موفق در `available` با حذف فایل و پوشه توکن قبلی و Audit دوم، رد آپلود پس از `revoke` و دست‌نخورده‌ماندن فایل فعلی
+  - helperهای storage: `resolveWithinRoot` (traversal/مطلق/ریشه)، `sanitizeUploadFileName` (مسیر، کاراکتر غیرمجاز ویندوز، نام رزرو، فارسی، طول)، `isUploadPath`، `storeUploadedDeliverableFile` (نام یکتا/محتوا/`wx`) و `removeUploadedDeliverableFile` (پاک‌سازی پوشه خالی، محدود به `uploads`)
+  - سرویس `uploadDeliverableFileAsAdmin`: `FILE_EMPTY`، `FILE_TOO_LARGE`، شناسه ناموجود `null`، `DELIVERABLE_NOT_FILE` و عدم ذخیره فایل
+- `tests/http-api.test.ts` از ۱۵ به ۲۰ تست رسید (۵ تست جدید):
+  - پارس FormData معتبر (فایل + فیلد متنی)، رد `415` برای Content-Type غیر multipart، رد `400` بدنه خالی/ساختار multipart نامعتبر، رد `413` حجم واقعی و `Content-Length` بزرگ‌تر از سقف، و تست `assertMultipartContentType`
+
+### تست‌های اجرا نشده / شکاف
+- کلیک واقعی مرورگر (Playwright) روی پنل ادمین انجام نشد؛ منطق پنل با typecheck/build/رندر صفحات بررسی شد و رفتار API آن با تست و smoke پوشش داده شد.
+- جایگزینی فایل در smoke تولیدی تکرار نشد (در تست‌های Vitest پوشش داده شده است).
+- اتصال خودکار منبع واقعی فایل/لایسنس، فاکتور رسمی، اعلان/ایمیل، revoke خودکار روی بازپرداخت و UI پرداخت پیاده نشده‌اند؛ پرداخت همچنان عمداً غیرفعال است.
+- اجرای واقعی CI روی GitHub Actions هنوز بررسی نشده است.
+
 ## اجرای 5 — 2026-12-25
 
 ### محیط

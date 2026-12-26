@@ -4,6 +4,7 @@ import { Fragment, useMemo, useState } from "react";
 import { Ban, Eye, EyeOff, RefreshCw, Search } from "lucide-react";
 import type { AdminOrder, Order, OrderStatus } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { AdminDeliverablesPanel } from "./AdminDeliverablesPanel";
 
 const ORDER_STATUSES: OrderStatus[] = ["pending_payment", "paid", "cancelled", "failed", "refunded"];
 
@@ -156,7 +157,8 @@ export function AdminOrdersManager({ initialOrders }: { initialOrders: AdminOrde
             <h1 className="a-title">سفارش‌ها</h1>
             <p className="a-sub">
               سفارش‌های ثبت‌شده را با اطلاعات مشتری، اقلام و وضعیت پرداخت بررسی کنید. درگاه پرداخت هنوز فعال نیست؛
-              سفارش‌های «در انتظار پرداخت» را می‌توانید در صورت نیاز لغو کنید.
+              سفارش‌های «در انتظار پرداخت» را می‌توانید در صورت نیاز لغو کنید. در جزئیات هر سفارش، بخش «تحویل و دانلود»
+              برای آپلود فایل، ثبت کلید لایسنس/توضیح سرویس و لغو تحویل سفارش‌های پرداخت‌شده در دسترس است.
             </p>
           </div>
           <div className="a-top-actions">
@@ -363,6 +365,7 @@ export function AdminOrdersManager({ initialOrders }: { initialOrders: AdminOrde
                                   )}
                                 </aside>
                               </div>
+                              <AdminDeliverablesPanel orderId={order.id} orderStatus={order.status} />
                             </td>
                           </tr>
                         )}

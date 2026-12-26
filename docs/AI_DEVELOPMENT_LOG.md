@@ -215,3 +215,46 @@
 
 ### تصمیم اجرای بعدی
 UI/جریان ادمین برای attach/revoke deliverable (و در صورت نیاز آپلود امن فایل به `DELIVERABLES_ROOT`)، سپس فاکتور/رسید و اتصال adapter واقعی پرداخت + UI پرداخت؛ یا E2E Playwright برای مسیر خرید/سفارش.
+
+## اجرای 6 — 2026-12-26
+
+### هدف
+تکمیل جریان مدیریت تحویل در پنل ادمین: آپلود امن فایل تحویل به `DELIVERABLES_ROOT` و پنل ادمین برای مدیریت تحویل‌های هر سفارش (فایل/کلید لایسنس/توضیح سرویس/لغو) — بدون فعال‌کردن پرداخت و بدون تغییر migrationها.
+
+### شواهد بررسی
+- baseline این نوبت: commit `a2d784b` با ۸ فایل تست و ۱۱۶ تست PASS.
+- بررسی الگوهای موجود: `AdminOrdersManager.tsx` (ردیف expand شده سفارش)، `AdminProductsManager.tsx` (فرم/notice/busy)، `lib/http/api.ts` (خواندن بدنه با سقف واقعی بایت‌ها)، `lib/repositories/deliverables.ts` (`attachDeliverableContent` فقط `pending/available`)، `app/api/orders/[id]/deliverables/route.ts` و `tests/deliverables.test.ts`.
+
+### تغییرات انجام‌شده
+1. **HTTP multipart**
+   - `lib/http/api.ts`: `assertMultipartContentType` و `readMultipartFormData` (بررسی Content-Type، خواندن streaming با سقف واقعی بایت‌ها/Content-Length و سپس پارس FormData با همان Content-Type؛ خطای ۴۰۰ برای بدنه خالی/نامعتبر).
+2. **ذخیره‌سازی و سرویس آپلود**
+   - `lib/deliverables/storage.ts`: `getDeliverablesRoot`، `resolveWithinRoot` (مسیر نسبی داخل ریشه؛ رد مسیر مطلق/خارج از ریشه/خود ریشه)، `sanitizeUploadFileName` (حذف مسیر/کنترلی/کاراکترهای غیرمجاز ویندوز/نام‌های رزرو، حفظ نام فارسی، سقف ۱۲۰ کاراکتر)، `isUploadPath`، `storeUploadedDeliverableFile` (ذخیره در `uploads/<deliverableId>/<16hex token>/<safeName>` با `flag: wx` و مسیر نسبی با `/` برای حمل‌پذیری)، `removeUploadedDeliverableFile` (حذف فایل و پوشه‌های خالی فقط داخل `uploads`).
+   - `lib/deliverables/service.ts`: `buildFileDownloadResponse` با پشتیبانی RFC 5987 (`filename*` برای نام فارسی) و `uploadDeliverableFileAsAdmin` (فقط `type === "file"`، رد `revoked`/`delivered`، رد فایل خالی و بیش از ۲۵MB، ذخیره فایل، اتصال محتوا، حذف فایل آپلود قبلی پس از جایگزینی موفق و پاک‌سازی فایل جدید در صورت خطا).
+3. **API و UI**
+   - `app/api/admin/deliverables/[id]/upload/route.ts`: `POST` با `requireAdmin`، `assertSameOrigin`، `readMultipartFormData` (سقف ۲۶MB = ۲۵MB فایل + ۱MB سربار)، بررسی فیلد `file` (فایل واقعی/غیرخالی/سقف)، ذخیره و Audit `deliverable.upload` (بدون ثبت مسیر خام؛ فقط نام امن/حجم/وضعیت). خطاهای دامنه با کد (`FILE_EMPTY`, `FILE_TOO_LARGE`, `DELIVERABLE_NOT_FILE`, `DELIVERABLE_REVOKED`, `DELIVERABLE_DELIVERED`).
+   - `components/admin/AdminDeliverablesPanel.tsx`: دریافت فهرست از `GET /api/orders/[id]/deliverables`؛ برای `file` فرم آپلود + دکمه آزمایش لینک دانلود مشتری (با `window.confirm` چون تحویل را `delivered` ثبت می‌کند)؛ برای `license` ورودی کلید و ذخیره؛ برای `service` textarea توضیح و ذخیره؛ دکمه «لغو تحویل» با تأیید؛ وضعیت‌ها و پیام‌های صادقانه (`pending/available/delivered/revoked`)؛ پس از هر عمل فهرست بی‌صدا به‌روزرسانی می‌شود و در حالت خطا/موفقیت notice نشان می‌دهد.
+   - `components/admin/AdminOrdersManager.tsx`: رندر `AdminDeliverablesPanel` در جزئیات باز شده هر سفارش + توضیح در سربرگ.
+   - `app/catalog.css`: استایل‌های `.ad-*` (پنل، لیست، وضعیت‌ها، فرم‌ها، دکمه لغو) و واکنش‌گرایی موبایل؛ حذف استایل بی‌استفاده لینک دانلود قبلی.
+4. **تست/پیکربندی/مستندات**
+   - `tests/http-api.test.ts` (۵ تست جدید، مجموع ۲۰) و `tests/deliverables.test.ts` (۷ تست جدید، مجموع ۱۴): آپلود، دانلود، جایگزینی، لغو، helperهای storage، محدودیت‌های سرویس و multipart.
+   - `.env.example`: توضیح مسیر `uploads` و سقف ۲۵MB.
+   - به‌روزرسانی `README.md`، `docs/ARCHITECTURE.md`، `docs/DEVELOPMENT_ROADMAP.md`، `docs/TEST_REPORT.md`.
+
+### نتایج تست پس از تغییر
+- `npm.cmd run typecheck` PASS
+- `npm.cmd run lint` PASS (بدون خطا/هشدار)
+- `npm.cmd run test` PASS (۸ فایل، ۱۲۸ تست)
+- `npm.cmd run build` PASS (مسیر `/api/admin/deliverables/[id]/upload` در خروجی دیده شد)
+- `npm.cmd run db:migrate` روی `.data/pglite` PASS (بدون migration جدید)
+- HTTP smoke روی build تولیدی PASS — ۳۸/۳۸ بررسی (قوانین آپلود، آپلود/دانلود امضاشده/تحویل/لغو، نمایش در صفحات، غیرفعال‌بودن پرداخت؛ جزئیات در `docs/TEST_REPORT.md`)
+
+### مشکلات/ریسک‌های باز
+- دانلود با لینک موقت همچنان بدون نشست است؛ هر کس لینک را تا انقضا داشته باشد می‌تواند فایل را دانلود کند (طراحی عمدی). باز کردن لینک توسط ادمین نیز تحویل را `delivered` ثبت می‌کند؛ در UI با تأیید صریح و راهنما شفاف شده است.
+- آپلود فایل در حافظه (پس از سقف ۲۵MB) بافر و سپس روی دیسک نوشته می‌شود؛ برای فایل‌های بزرگ‌تر باید streaming مستقیم به دیسک اضافه شود.
+- جایگزینی فایل/اتصال لایسنس در سطح دیتابیس و فایل غیراتمیک است (در صورت خطای بین ذخیره فایل و ثبت DB، فایل جدید حذف می‌شود؛ حذف فایل قبلی best-effort است).
+- منبع خودکار فایل/لایسنس، فاکتور/رسید، اعلان‌ها، revoke خودکار روی بازپرداخت و UI پرداخت همچنان وجود ندارد؛ درگاه واقعی غیرفعال است.
+- E2E مرورگر (Playwright) و اجرای واقعی CI روی GitHub Actions هنوز بررسی نشده‌اند.
+
+### تصمیم اجرای بعدی
+فاکتور/رسید و اعلان‌ها، یا اتصال adapter واقعی درگاه پرداخت + UI پرداخت؛ یا E2E Playwright برای مسیر خرید/سفارش/مدیریت تحویل؛ یا شروع فاز ۳ (فروشندگان) بر اساس اولویت کسب‌وکار.
