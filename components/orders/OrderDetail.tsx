@@ -277,6 +277,13 @@ export function OrderDetail({
           <Link href="/orders" className="s-btn s-btn--ghost">
             {t("orders.backToOrders")}
           </Link>
+          <Link
+            href={`/orders/${encodeURIComponent(order.id)}/invoice`}
+            className="s-btn s-btn--ghost"
+          >
+            <ReceiptText size={16} aria-hidden="true" />
+            {t(order.status === "paid" ? "orders.invoice.viewReceipt" : "orders.invoice.viewProforma")}
+          </Link>
           <Link href="/products" className="s-btn s-btn--primary">
             {t("orders.continueShopping")}
           </Link>

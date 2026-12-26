@@ -258,3 +258,46 @@ UI/جریان ادمین برای attach/revoke deliverable (و در صورت ن
 
 ### تصمیم اجرای بعدی
 فاکتور/رسید و اعلان‌ها، یا اتصال adapter واقعی درگاه پرداخت + UI پرداخت؛ یا E2E Playwright برای مسیر خرید/سفارش/مدیریت تحویل؛ یا شروع فاز ۳ (فروشندگان) بر اساس اولویت کسب‌وکار.
+
+## اجرای 7 — 2026-12-26
+
+### هدف
+افزودن پیش‌فاکتور/رسید پرداخت داخلی قابل چاپ برای سفارش در `/orders/[id]/invoice` (فقط صاحب سفارش یا مدیر) با داده واقعی سفارش/مشتری/تراکنش `paid`، بدون فعال‌کردن پرداخت و بدون migration جدید.
+
+### شواهد بررسی
+- baseline این نوبت: commit `f85726d` (اجرای ۶) با ۸ فایل تست و ۱۲۸ تست PASS.
+- بررسی الگوهای موجود: `components/orders/OrderDetail.tsx`، `components/orders/order-utils.ts`، `app/orders/[id]/page.tsx`، `components/admin/AdminOrdersManager.tsx`، `lib/types.ts` (`Order`/`OrderItem`/`OrderCustomer`/`PaymentIntent`)، `lib/repositories/orders.ts`، `lib/repositories/payments.ts`، `lib/i18n.ts`، `app/catalog.css` و `tests/payments.test.ts`/`tests/deliverables.test.ts`.
+
+### تغییرات انجام‌شده
+1. **دسترسی داده و ماژول صورتحساب**
+   - `lib/repositories/orders.ts`: افزودن `getOrderCustomer(orderId)` (join سفارش با کاربر؛ فقط `id`/`name`/`email`/`phone`؛ در صورت نبود سفارش `null`).
+   - `lib/repositories/payments.ts`: افزودن `getPaidPaymentIntentForOrder(orderId)` (فقط تراکنش `status = 'paid'` همان سفارش با ترتیب `paid_at DESC`؛ تراکنش‌های ناموفق/جدیدتر جای آن را نمی‌گیرند).
+   - `lib/orders/invoice.ts` (جدید): `formatInvoiceNumber` (شماره پایدار `KD-001001` → `INV-001001`؛ fallback پاک‌سازی‌شده حداکثر ۲۴ نویسه یا `INV-UNASSIGNED`)، `buildOrderInvoice` (سفارش `paid` → `kind: "receipt"` و بقیه → `kind: "proforma"`؛ اطلاعات پرداخت فقط برای رسید و فقط از تراکنش `paid` متعلق به همان سفارش با فیلدهای `provider`/`providerReference`/`amount`/`currency`/`paidAt`؛ پاک‌سازی/محدودسازی طول متن‌ها؛ یادداشت تا ۱۰۰۰ نویسه) و `getOrderInvoiceForActor` (فقط مالک یا مدیر؛ در غیر این صورت `null`).
+2. **صفحه، دسترسی و UI**
+   - `app/orders/[id]/invoice/page.tsx` (جدید): `force-dynamic`، متادیتای `robots: { index: false, follow: false }`؛ مهمان → `redirect` به `/login?next=/orders/<id>/invoice`؛ شناسه نامعتبر/ناموجود/غیرمالک → `notFound()`؛ رندر `SiteHeader` + `OrderInvoiceView` + `SiteFooter`.
+   - `components/orders/OrderInvoiceView.tsx` (جدید): نمای سند با عنوان پیش‌فاکتور/رسید، وضعیت سفارش، شماره سند/سفارش/تاریخ‌ها، فروشنده/خریدار، جدول اقلام (تعداد، قیمت واحد، جمع، نوع تحویل)، جمع اقلام/تخفیف/مبلغ کل، بخش اطلاعات پرداخت یا پیام صادقانه نبود پرداخت، یادداشت سفارش، یادآوری «سند خودکار/صورتحساب داخلی، نه فاکتور مالیاتی رسمی» و دکمه «چاپ / ذخیره PDF» با `window.print()`.
+   - `components/orders/OrderDetail.tsx`: افزودن لینک «مشاهده رسید پرداخت» (سفارش `paid`) یا «مشاهده پیش‌فاکتور» (سایر وضعیت‌ها) به `/orders/[id]/invoice`.
+   - `components/admin/AdminOrdersManager.tsx`: افزودن لینک «مشاهده صورتحساب (رسید / پیش‌فاکتور)» در جزئیات باز شده سفارش (تب جدید با `rel="noopener noreferrer"`).
+   - `lib/i18n.ts`: افزودن ۳۰ کلید `orders.invoice.*` در هر دو دیکشنری `fa` و `en` با ترتیب یکسان.
+   - `app/catalog.css`: استایل‌های `.s-invoice-*` و `.ao-invoice-link`، قواعد موبایل و بلوک `@media print` (پنهان‌کردن هدر/فوتر/ابزار چاپ، بازنشانی رنگ/سایه/حاشیه برای چاپ تمیز، جلوگیری از شکستن ردیف‌ها/بلوک‌ها بین صفحات).
+3. **تست/مستندات**
+   - `tests/invoice.test.ts` (جدید، ۹ تست): تست‌های خالص `formatInvoiceNumber`/`buildOrderInvoice` و تست‌های PGlite واقعی (`getOrderCustomer`، دسترسی مالک/مدیر/غیرمالک، چرخه provider شبیه‌ساز ناموفق→موفق، سفارش لغوشده، سفارش `paid` بدون تراکنش).
+   - به‌روزرسانی `README.md`، `docs/ARCHITECTURE.md`، `docs/DEVELOPMENT_ROADMAP.md`، `docs/TEST_REPORT.md`.
+
+### نتایج تست پس از تغییر
+- `npm.cmd run typecheck` PASS
+- `npm.cmd run lint` PASS (بدون خطا/هشدار)
+- `npm.cmd run test` PASS (۹ فایل، ۱۳۷ تست)
+- `npm.cmd run build` PASS (مسیر `/orders/[id]/invoice` در خروجی دیده شد)
+- `npm.cmd run db:migrate` روی `.data/pglite` PASS (بدون migration جدید)
+- HTTP smoke روی build تولیدی PASS — ۴۰/۴۰ بررسی (هدایت مهمان، کنترل دسترسی مالک/غیرمالک/مدیر، تفکیک پیش‌فاکتور/رسید، نمایش داده واقعی، عدم افشای `redirect_url`/`failure_reason`/تراکنش ناموفق، `noindex`/`no-store`، لینک‌ها در صفحه سفارش، غیرفعال‌بودن پرداخت؛ جزئیات در `docs/TEST_REPORT.md`)
+
+### مشکلات/ریسک‌های باز
+- چاپ واقعی/ذخیره PDF فقط از پنجره چاپ مرورگر (`window.print()`) انجام می‌شود؛ خروجی PDF سمت سرور یا قالب چاپی تضمین‌شده در همه مرورگرها/فونت‌ها آزمایش مرورگری نشده است.
+- این سند «صورتحساب داخلی» است و فاکتور مالیاتی رسمی (شماره اقتصادی/امضای دیجیتال) محسوب نمی‌شود؛ فاکتور رسمی همچنان پیاده نشده است.
+- شماره سند مشتق از شماره سفارش است (پایدار و بدون شمارنده جداگانه)؛ در صورت نیاز به شمارنده رسمی اسناد مالی، ماژول باید گسترش یابد.
+- منبع خودکار فایل/لایسنس، اعلان/ایمیل، revoke خودکار روی بازپرداخت، رویداد refund و UI پرداخت همچنان وجود ندارد؛ درگاه واقعی غیرفعال است.
+- E2E مرورگر (Playwright) و اجرای واقعی CI روی GitHub Actions هنوز بررسی نشده‌اند.
+
+### تصمیم اجرای بعدی
+پنل UI وضعیت پرداخت صادقانه در صفحه سفارش (نمایش `disabled` و آمادگی برای درگاه فعال آینده)، اعلان‌ها/ایمیل، اتصال adapter واقعی درگاه پرداخت، E2E Playwright برای مسیر خرید/سفارش/صورتحساب/مدیریت تحویل، اتصال خودکار منبع فایل/لایسنس، یا شروع فاز ۳ (فروشندگان).

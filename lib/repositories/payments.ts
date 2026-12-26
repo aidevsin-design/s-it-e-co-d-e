@@ -170,6 +170,21 @@ export async function getLatestPaymentIntentForOrder(orderId: string): Promise<P
   return row ? mapIntentRow(row) : null;
 }
 
+/** تراکنش پرداختِ موفق (paid) سفارش؛ برای سند رسید پرداخت، مستقل از تراکنش‌های ناموفق/لغوشده قبلی. */
+export async function getPaidPaymentIntentForOrder(orderId: string): Promise<PaymentIntent | null> {
+  const db = await getDb();
+  const result = await db.query<PaymentIntentRow>(
+    `SELECT ${intentColumns()}
+       FROM payment_intents
+      WHERE order_id = $1 AND status = 'paid'
+      ORDER BY paid_at DESC NULLS LAST, created_at DESC, id DESC
+      LIMIT 1`,
+    [orderId],
+  );
+  const row = result.rows[0];
+  return row ? mapIntentRow(row) : null;
+}
+
 export async function getPendingPaymentIntentForOrder(orderId: string): Promise<PaymentIntent | null> {
   const db = await getDb();
   const row = await findPendingIntentRow(db, orderId);

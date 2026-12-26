@@ -1,7 +1,7 @@
 "use client";
 
 import { Fragment, useMemo, useState } from "react";
-import { Ban, Eye, EyeOff, RefreshCw, Search } from "lucide-react";
+import { Ban, Eye, EyeOff, ReceiptText, RefreshCw, Search } from "lucide-react";
 import type { AdminOrder, Order, OrderStatus } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { AdminDeliverablesPanel } from "./AdminDeliverablesPanel";
@@ -345,6 +345,16 @@ export function AdminOrdersManager({ initialOrders }: { initialOrders: AdminOrde
                                     )}
                                     <small dir="ltr">شناسه کاربر: {order.customer.id}</small>
                                   </div>
+
+                                  <a
+                                    className="ao-invoice-link"
+                                    href={`/orders/${encodeURIComponent(order.id)}/invoice`}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                  >
+                                    <ReceiptText size={14} aria-hidden="true" />
+                                    مشاهده صورتحساب (رسید / پیش‌فاکتور)
+                                  </a>
 
                                   {order.status === "pending_payment" && (
                                     <div className="ao-actions">

@@ -370,6 +370,33 @@ export async function getOrderById(orderId: string): Promise<Order | null> {
   return orders[0] ?? null;
 }
 
+/** اطلاعات مشتریِ صاحب سفارش (برای سند صورتحساب/رسید)؛ در صورت نبودن سفارش null برمی‌گرداند. */
+export async function getOrderCustomer(orderId: string): Promise<OrderCustomer | null> {
+  const db = await getDb();
+  const result = await db.query<{
+    id: string;
+    email: string;
+    phone: string | null;
+    name_fa: string;
+    name_en: string;
+  }>(
+    `SELECT u.id, u.email, u.phone, u.name_fa, u.name_en
+       FROM orders o
+       JOIN users u ON u.id = o.user_id
+      WHERE o.id = $1
+      LIMIT 1`,
+    [orderId],
+  );
+  const row = result.rows[0];
+  if (!row) return null;
+  return {
+    id: row.id,
+    name: { fa: row.name_fa, en: row.name_en || row.name_fa },
+    email: row.email,
+    phone: row.phone ?? "",
+  };
+}
+
 /**
  * لغو سفارش توسط مدیر. در این مرحله فقط گذار «در انتظار پرداخت → لغوشده» مجاز است؛
  * چون درگاه پرداخت هنوز فعال نیست، هیچ سفارش پرداخت‌شده‌ای برای بازپرداخت وجود ندارد.
