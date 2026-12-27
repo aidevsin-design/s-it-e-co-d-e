@@ -301,3 +301,57 @@ UI/جریان ادمین برای attach/revoke deliverable (و در صورت ن
 
 ### تصمیم اجرای بعدی
 پنل UI وضعیت پرداخت صادقانه در صفحه سفارش (نمایش `disabled` و آمادگی برای درگاه فعال آینده)، اعلان‌ها/ایمیل، اتصال adapter واقعی درگاه پرداخت، E2E Playwright برای مسیر خرید/سفارش/صورتحساب/مدیریت تحویل، اتصال خودکار منبع فایل/لایسنس، یا شروع فاز ۳ (فروشندگان).
+
+## اجرای 8 — 2026-12-27
+
+### هدف
+تکمیل تجربه کاربری و مدیریتی فاز ۲ همراه با بهبود ظاهر: داشبورد مدیریت با آمار واقعی در `/admin` (انتقال ویرایشگر هدر به `/admin/header`)، پنل وضعیت پرداخت صادقانه و لغو سفارش توسط خریدار در صفحه سفارش، صفحه عمومی ابزارها `/tools`، و بهبودهای تم/هدر/صفحه اصلی — بدون فعال‌کردن درگاه واقعی پرداخت و بدون migration جدید.
+
+### شواهد بررسی
+- baseline این نوبت: commit `279af33` (اجرای ۷) با ۹ فایل تست و ۱۳۷ تست PASS.
+- بررسی کد فعلی: `app/admin/page.tsx`، `components/admin/AdminTopBar.tsx`، `app/orders/[id]/page.tsx`، `components/orders/OrderDetail.tsx`، `lib/payments/service.ts` (helper `isSafePaymentRedirectUrl`)، `lib/repositories/orders.ts` (`cancelOrderAsAdmin`)، `lib/theme.ts`، `lib/default-config.ts`، `components/home/HomePage.tsx` و CSSهای هدر/کاتالوگ/گلوبال.
+
+### تغییرات انجام‌شده
+1. **داشبورد مدیریت و انتقال ویرایشگر هدر**
+   - `lib/repositories/admin-dashboard.ts` (جدید): `getAdminDashboardStats()` با ۷ کوئری موازی read-only — محصولات به تفکیک وضعیت، کل سفارش‌ها، سفارش‌ها به تفکیک وضعیت، درآمد و تعداد سفارش‌های `paid`، سفارش‌های ۳۰ روز اخیر، ۸ سفارش آخر با نام مشتری (`LEFT JOIN users`) و تعداد کاربران؛ بدون هیچ فیلد حساسی مانند رمز.
+   - `components/admin/AdminDashboard.tsx` (جدید): داشبورد RTL با کارت‌های آماری (درآمد `paid` و تعداد، کل سفارش‌ها و ۳۰ روز اخیر، محصولات منتشرشده/پیش‌نویس/آرشیو، کاربران)، نوارهای تفکیک وضعیت سفارش‌ها، خلاصه محصولات و جدول ۸ سفارش آخر با لینک «جزئیات» به `/orders/{id}/invoice`.
+   - `app/admin/page.tsx`: نمایش `AdminDashboard` با `getAdminDashboardStats()` و متادیتای «داشبورد مدیریت»؛ `app/admin/header/page.tsx` (جدید): انتقال ویرایشگر هدر قبلی به `/admin/header` (زیر همان layout محافظت‌شده ادمین).
+   - `components/admin/AdminTopBar.tsx`: لینک «داشبورد» برای `/admin` و لینک جدید «هدر سایت» برای `/admin/header` با منطق active؛ `app/admin.css`: استایل `.ad-*` داشبورد و نقاط شکست ۱۱۰۰/۶۴۰ پیکسل.
+2. **پنل وضعیت پرداخت و لغو سفارش توسط خریدار**
+   - `lib/payments/panel.ts` (جدید): `buildOrderPaymentPanelView` نمای امن پنل را فقط با `availability` و فیلدهای مجاز آخرین تراکنش (`status/provider/amount/currency/createdAt` و `paidAt` فقط برای `paid`) می‌سازد؛ `redirectUrl`/`failureReason`/`providerReference`/شناسه تراکنش حذف می‌شوند؛ `canPay` فقط وقتی درگاه فعال و سفارش `pending_payment` باشد true است؛ داده نامعتبر/منفی به `null`/غیرفعال تبدیل می‌شود.
+   - `lib/payments/url.ts` (جدید): انتقال `isSafePaymentRedirectUrl` (فقط `http(s)`، حداکثر ۲۰۰۰ نویسه، بدون اطلاعات ورود) و import/re-export در `lib/payments/service.ts` بدون تغییر رفتار.
+   - `components/orders/OrderPaymentPanel.tsx` (جدید): برای سفارش `paid` پیام موفقیت + خلاصه امن تراکنش `paid`؛ برای `pending_payment` آخرین تلاش + دکمه «پرداخت آنلاین» (تا فعال‌نبودن درگاه `disabled` با `data-payment-disabled="true"` و پیام صادقانه؛ در صورت فعال‌بودن `POST /api/orders/[id]/payment` و ریدایرکت فقط با `isSafePaymentRedirectUrl`)؛ برای سایر وضعیت‌ها پیام عدم امکان پرداخت. خطای ۴۰۱ → هدایت به ورود.
+   - `components/orders/OrderCancelButton.tsx` (جدید): لغو درجا با تأیید دو مرحله‌ای برای سفارش `pending_payment`؛ `POST /api/orders/[id]/cancel`؛ مدیریت ۴۰۱/۴۰۴/۴۰۹ و `router.refresh()`.
+   - `lib/repositories/orders.ts`: استخراج هسته مشترک `cancelPendingOrder(orderId, { userId?, reason })` و افزودن `cancelOrderForUser(orderId, userId)` در کنار `cancelOrderAsAdmin`؛ هر دو فقط `pending_payment → cancelled`، تراکنش‌های `pending` همان سفارش را لغو می‌کنند و دلیل لغو خریدار «سفارش توسط خریدار لغو شد.» است.
+   - `app/api/orders/[id]/cancel/route.ts` (جدید): `POST` با `requireUser` (۴۰۱)، `assertSameOrigin` (۴۰۳)، شناسه نامعتبر (۴۰۰)، غیرمالک/ناموجود (۴۰۴)، وضعیت غیرمجاز (۴۰۹)، پاسخ `{ ok: true, order }` با `Cache-Control: no-store` و Audit Log `order.cancel` با `actorId` خریدار و `metadata.cancelledBy: "customer"`.
+   - `app/orders/[id]/page.tsx` و `components/orders/OrderDetail.tsx`: ساخت `paymentPanel` از داده واقعی DB و جایگزینی پیام ثابت قدیمی با `OrderPaymentPanel` + نمایش `OrderCancelButton` فقط در `pending_payment`.
+   - `lib/i18n.ts`: افزودن کلیدهای دوزبانه `orders.paymentPanel.*` و `orders.cancel.*`؛ `app/catalog.css`: استایل‌های `.s-payment-*` و `.s-cancel-order*`.
+3. **صفحه ابزارها و ناوبری**
+   - `app/tools/page.tsx` و `components/tools/ToolsPage.tsx` (جدید): کاتالوگ عمومی ۸ ابزار در ۴ دسته (هوش مصنوعی/تصویر/متن/سایت) با جستجو و فیلتر دسته؛ ۳ ابزار `tts`/`seo`/`automation` به محصولات واقعی لینک دارند و ۵ ابزار دیگر صادقانه «به‌زودی» هستند؛ پیش‌نمایش گفت‌وگو با «دستیار کُدرا» ایستا و بدون اتصال مدل است.
+   - `lib/default-config.ts`: آیتم ناوبری `nav-tools` («ابزارها»/«Tools»، `/tools`، برچسب «جدید») پیش از `nav-automation`؛ `app/catalog.css`: استایل `.tl-*`.
+4. **تم، هدر و صفحه اصلی**
+   - `lib/theme.ts`: دو پریست جدید `violet` و `graphite`.
+   - `components/home/HomePage.tsx`: کامپوننت `RotatingText` با ۵ عبارت چرخان (۲۶۰۰ms، محترم به `prefers-reduced-motion`) و چیدمان جدید هیرو؛ `app/home.css` استایل مربوطه.
+   - `app/globals.css`: اولویت فونت‌های متغیر Vazirmatn/JetBrains Mono، پس‌زمینه محیطی متحرک ملایم (`body::before/::after`) با غیرفعال‌شدن در کاهش حرکت.
+   - `app/header.css` و `app/header-parts.css`: فشرده‌سازی فاصله‌های ناوبری/مگا‌منو/جستجو، مخفی‌کردن توضیحات مگا‌منو و نقاط شکست ۱۲۸۰/۱۱۲۰؛ `app/storefront.css`: اصلاح فاصله نوار بالا.
+5. **تست و مستندات**
+   - `tests/orders.test.ts`: افزودن describe «admin dashboard stats» (آمار قبل/بعد از سفارش `pending` و سفارش `paid` با SQL، سازگاری جمع محصولات، سقف ۸ سفارش آخر، نبود `password` در خروجی) — مجموع ۹ تست.
+   - `tests/order-payment-cancel.test.ts` (جدید، ۹ تست): تست‌های خالص `buildOrderPaymentPanelView` (فیلدهای مجاز/عدم افشای اسرار/`canPay`/`paidAt` فقط برای `paid`/داده نامعتبر)، لغو خریدار در repository و API (مالکیت، ۴۰۱/۴۰۳/۴۰۰/۴۰۴/۴۰۹، `no-store`، Audit یک‌بار با `cancelledBy: "customer"`، لغو تراکنش `pending`، عدم امکان شروع پرداخت پس از لغو)، و پنل با داده واقعی (غیرفعال → تراکنش `pending` → webhook پرداخت موفق → `paid` بدون افشای اسرار).
+   - به‌روزرسانی `README.md`، `docs/ARCHITECTURE.md`، `docs/DEVELOPMENT_ROADMAP.md`، `docs/TEST_REPORT.md`.
+
+### نتایج تست پس از تغییر
+- `npm.cmd run typecheck` PASS
+- `npm.cmd run lint` PASS (بدون خطا/هشدار)
+- `npm.cmd run test` PASS (۱۰ فایل، ۱۴۷ تست؛ duration حدود ۵۹ ثانیه)
+- `npm.cmd run build` PASS (نتایج دقیق در `docs/TEST_REPORT.md`)
+- بدون migration جدید (هر ۵ migration قبلی بدون تغییر).
+
+### مشکلات/ریسک‌های باز
+- درگاه واقعی پرداخت همچنان متصل نیست (`PAYMENT_PROVIDER=disabled`) و دکمه «پرداخت آنلاین» عمداً غیرفعال است؛ هیچ مسیر عمومی سفارشی را `paid` نمی‌کند. رویداد `refund`/بازپرداخت و revoke خودکار تحویل هنوز پیاده نشده‌اند.
+- صفحه `/tools` عمدتاً نمایشی است: ۵ ابزار «به‌زودی» و پیش‌نمایش دستیار ایستا هستند و متن‌ها به i18n متصل نیستند. داشبورد مدیریت هم فقط فارسی است و مبلغ را با «تومان» قالب‌بندی می‌کند (بدون توجه به ارز سفارش)؛ لینک «جزئیات» سفارش‌های اخیر به صورتحساب مشتری می‌رود نه پنل ادمین.
+- برای داشبورد، صفحه ابزارها، پریست‌های تم، تیتر چرخان و تغییرات هدر/هیرو تست مرورگری/بصری وجود ندارد؛ فقط منطق سمت سرور (آمار، پنل، لغو) تست واحد/یکپارچه دارد.
+- `app/globals.css` رنگ پس‌زمینه محیطی دوم را ثابت (`#6D4DE3`) دارد و با همه پریست‌ها هماهنگ نمی‌شود؛ در `app/admin.css` برخی قواعد `.ad-status-badge.tone-*` تکراری‌اند و در `app/catalog.css` استایل `.is-cancelled` برای وضعیت تراکنش لغوشده تعریف نشده است.
+- CI روی GitHub Actions و E2E مرورگر (Playwright) هنوز اجرا/پیاده نشده‌اند.
+
+### تصمیم اجرای بعدی
+افزودن E2E Playwright برای مسیر «ورود → سبد → ثبت سفارش → سفارش‌های من → پنل پرداخت/لغو خریدار → صورتحساب/چاپ → داشبورد/مدیریت/تحویل» (زیرساخت `playwright-core` موجود است)، سپس اتصال adapter واقعی درگاه پرداخت با حفظ حالت غیرفعال پیش‌فرض، یا تکمیل i18n/عملکرد واقعی صفحه ابزارها و اعلان‌ها.

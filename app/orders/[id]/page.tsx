@@ -5,6 +5,9 @@ import { SiteHeader } from "@/components/header/SiteHeader";
 import { OrderDetail } from "@/components/orders/OrderDetail";
 import { getCurrentUser } from "@/lib/auth/users";
 import { getOrderDeliverablesForActor } from "@/lib/deliverables/service";
+import { buildOrderPaymentPanelView } from "@/lib/payments/panel";
+import { getPaymentAvailability } from "@/lib/payments/provider";
+import { getOrderPaymentView } from "@/lib/payments/service";
 import { getOrderByIdForUser } from "@/lib/repositories/orders";
 
 export const dynamic = "force-dynamic";
@@ -41,11 +44,21 @@ export default async function OrderDetailPage({ params }: Props) {
   if (!order) notFound();
 
   const deliveries = await getOrderDeliverablesForActor(order.id, { userId: user.id, admin: false });
+  const paymentView = await getOrderPaymentView(order.id, { userId: user.id, admin: false });
+  const paymentPanel = buildOrderPaymentPanelView({
+    orderStatus: order.status,
+    payment: paymentView?.payment ?? getPaymentAvailability(),
+    intent: paymentView?.intent ?? null,
+  });
 
   return (
     <>
       <SiteHeader />
-      <OrderDetail order={order} deliverables={deliveries?.deliverables ?? []} />
+      <OrderDetail
+        order={order}
+        deliverables={deliveries?.deliverables ?? []}
+        paymentPanel={paymentPanel}
+      />
       <SiteFooter />
     </>
   );

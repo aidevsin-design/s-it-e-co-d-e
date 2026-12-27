@@ -40,8 +40,8 @@
   --s-topbar-hover: color-mix(in srgb, var(--s-topbar-text) 10%, transparent);
 
   /* Typography */
-  --font-sans: "Vazirmatn", "Vazirmatn Variable", "Tahoma", "Segoe UI", sans-serif;
-  --font-mono: "JetBrains Mono", "JetBrains Mono Variable", ui-monospace, "SFMono-Regular", Consolas, monospace;
+  --font-sans: "Vazirmatn Variable", "Vazirmatn", "Tahoma", "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, "SFMono-Regular", Consolas, monospace;
 
   /* Layout */
   --s-container: 1360px;
@@ -96,6 +96,10 @@ html {
   text-size-adjust: 100%;
 }
 
+html {
+  font-family: var(--font-sans);
+}
+
 body {
   margin: 0;
   min-width: 320px;
@@ -109,7 +113,6 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
-body,
 input,
 button,
 textarea,
@@ -214,3 +217,52 @@ code, pre, kbd {
   background: currentColor;
   flex: 0 0 auto;
 }
+
+/* Animated ambient background */
+body {
+  position: relative;
+  isolation: isolate;
+}
+body::before,
+body::after {
+  content: "";
+  position: fixed;
+  width: min(42vw, 560px);
+  height: min(42vw, 560px);
+  border-radius: 50%;
+  pointer-events: none;
+  z-index: -1;
+  filter: blur(12px);
+  opacity: 0.5;
+}
+body::before {
+  top: 8vh;
+  inset-inline-start: -8vw;
+  background:
+    radial-gradient(circle at 30% 30%, color-mix(in srgb, var(--s-brand) 28%, transparent), transparent 62%),
+    radial-gradient(circle at 70% 70%, color-mix(in srgb, var(--s-accent) 22%, transparent), transparent 60%);
+  animation: s-ambient-a 18s ease-in-out infinite alternate;
+}
+body::after {
+  bottom: 6vh;
+  inset-inline-end: -10vw;
+  width: min(38vw, 520px);
+  height: min(38vw, 520px);
+  background:
+    radial-gradient(circle at 35% 35%, color-mix(in srgb, #6D4DE3 20%, transparent), transparent 62%),
+    radial-gradient(circle at 70% 65%, color-mix(in srgb, var(--s-brand) 18%, transparent), transparent 60%);
+  animation: s-ambient-b 22s ease-in-out infinite alternate;
+}
+@keyframes s-ambient-a {
+  0% { transform: translate3d(0, 0, 0) scale(1); }
+  100% { transform: translate3d(6vw, 4vh, 0) scale(1.08); }
+}
+@keyframes s-ambient-b {
+  0% { transform: translate3d(0, 0, 0) scale(1); }
+  100% { transform: translate3d(-5vw, -5vh, 0) scale(1.06); }
+}
+@media (prefers-reduced-motion: reduce) {
+  body::before,
+  body::after { animation: none; }
+}
+

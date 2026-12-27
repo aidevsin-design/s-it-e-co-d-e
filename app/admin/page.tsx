@@ -1,13 +1,13 @@
 import type { Metadata } from "next";
-import { readHeaderConfig } from "@/lib/header-store";
-import { AdminApp } from "@/components/admin/AdminApp";
+import { AdminDashboard } from "@/components/admin/AdminDashboard";
+import { getAdminDashboardStats } from "@/lib/repositories/admin-dashboard";
 
 export const metadata: Metadata = {
-  title: "پنل مدیریت هدر",
-  description: "مدیریت تنظیمات هدر فروشگاه کدرا",
+  title: "داشبورد مدیریت",
+  description: "نمای کلی مدیریت فروشگاه کُدرا",
 };
 
 export default async function AdminPage() {
-  const config = await readHeaderConfig();
-  return <AdminApp initialConfig={config} />;
+  const stats = await getAdminDashboardStats();
+  return <AdminDashboard stats={stats} />;
 }

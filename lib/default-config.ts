@@ -463,6 +463,17 @@ export const DEFAULT_HEADER_CONFIG: HeaderConfig = {
         footerLinks: [],
       },
       {
+        id: "nav-tools",
+        label: both("ابزارها", "Tools"),
+        href: "/tools",
+        icon: null,
+        visible: true,
+        highlight: false,
+        badge: { text: both("جدید", "New"), tone: "brand" },
+        type: "link",
+        columns: [],
+      },
+      {
         id: "nav-automation",
         label: both("اتوماسیون", "Automation"),
         href: "/products?cat=automation",

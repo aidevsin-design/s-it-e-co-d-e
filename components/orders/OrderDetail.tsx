@@ -5,7 +5,6 @@ import Link from "next/link";
 import {
   Check,
   Copy,
-  CreditCard,
   Download,
   Eye,
   EyeOff,
@@ -15,8 +14,11 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { useStore } from "@/components/providers/StoreContext";
+import type { PaymentPanelView } from "@/lib/payments/panel";
 import { cn, formatNumber, pick } from "@/lib/utils";
 import type { DeliverableStatus, DeliverableView, Order } from "@/lib/types";
+import { OrderCancelButton } from "./OrderCancelButton";
+import { OrderPaymentPanel } from "./OrderPaymentPanel";
 import { formatOrderDate, orderStatusKey } from "./order-utils";
 
 function deliveryLabel(kind: string, t: ReturnType<typeof useStore>["t"]): string {
@@ -125,9 +127,11 @@ function DeliverableBody({ item }: { item: DeliverableView }) {
 export function OrderDetail({
   order,
   deliverables = [],
+  paymentPanel,
 }: {
   order: Order;
   deliverables?: DeliverableView[];
+  paymentPanel: PaymentPanelView;
 }) {
   const { lang, t, formatPrice } = useStore();
   const isPendingPayment = order.status === "pending_payment";
@@ -263,15 +267,8 @@ export function OrderDetail({
           </section>
         )}
 
-        {isPendingPayment && (
-          <div className="s-order-notice" role="status">
-            <CreditCard size={20} aria-hidden="true" />
-            <div>
-              <strong>{t("orders.paymentTitle")}</strong>
-              <p>{t("orders.paymentNote")}</p>
-            </div>
-          </div>
-        )}
+        <OrderPaymentPanel orderId={order.id} orderStatus={order.status} view={paymentPanel} />
+        {isPendingPayment && <OrderCancelButton orderId={order.id} orderNumber={order.orderNumber} />}
 
         <div className="s-order-actions">
           <Link href="/orders" className="s-btn s-btn--ghost">

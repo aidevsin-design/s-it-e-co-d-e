@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ArrowLeft, Check, ChevronDown, Zap } from "lucide-react";
 import { useStore } from "@/components/providers/StoreContext";
 import { ProductCard } from "@/components/catalog/ProductCard";
@@ -15,6 +15,40 @@ const FAQ_KEYS = [
   { q: "home.faq.q4", a: "home.faq.a4" },
   { q: "home.faq.q5", a: "home.faq.a5" },
 ] as const;
+
+const ROTATING_FA = ["همه کارها رو", "کسب‌وکارت رو", "فروشگاهت رو", "ایده‌ات رو", "وقتت رو"] as const;
+const ROTATING_EN = ["all the work", "your business", "your store", "your idea", "your time"] as const;
+
+function RotatingText({ phrases }: { phrases: readonly string[] }) {
+  const [index, setIndex] = useState(0);
+  const [visible, setVisible] = useState(true);
+
+  useEffect(() => {
+    if (phrases.length <= 1) return;
+    const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    if (reduce) return;
+    let timeoutId: number | undefined;
+    const intervalId = window.setInterval(() => {
+      setVisible(false);
+      timeoutId = window.setTimeout(() => {
+        setIndex((i) => (i + 1) % phrases.length);
+        setVisible(true);
+      }, 220);
+    }, 2600);
+    return () => {
+      window.clearInterval(intervalId);
+      if (timeoutId) window.clearTimeout(timeoutId);
+    };
+  }, [phrases]);
+
+  return (
+    <span className="s-hero-rotate">
+      <span className={cn("s-hero-rotate-text", visible ? "is-in" : "is-out")}>
+        {phrases[index] ?? phrases[0]}
+      </span>
+    </span>
+  );
+}
 
 export function HomePage() {
   const { t, lang, products, categories } = useStore();
@@ -37,8 +71,11 @@ export function HomePage() {
               {t("home.hero.eyebrow")}
             </span>
             <h1 className="s-hero-title">
-              <span className="line">{t("home.hero.titleA")}</span>
-              <span className="line accent">{t("home.hero.titleB")}</span>
+              <span className="line">
+                <RotatingText key={lang} phrases={lang === "fa" ? ROTATING_FA : ROTATING_EN} />
+              </span>
+              <span className="line accent">{t("home.hero.titleA")}</span>
+              <span className="line">{t("home.hero.titleB")}</span>
             </h1>
             <p className="s-hero-lead">{t("home.hero.lead")}</p>
             <div className="s-hero-actions">

@@ -557,3 +557,28 @@
   font-family: var(--font-mono); font-size: 0.84rem; direction: ltr; margin: 10px 0 24px;
 }
 .s-demo-actions { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 24px; }
+
+/* rotating hero text */
+.s-hero-rotate {
+  display: inline-block;
+  min-width: 6ch;
+}
+.s-hero-rotate-text {
+  display: inline-block;
+  color: var(--s-brand);
+  transition: opacity 220ms ease, transform 220ms ease;
+  will-change: opacity, transform;
+}
+.s-hero-rotate-text.is-in {
+  opacity: 1;
+  transform: translateY(0);
+}
+.s-hero-rotate-text.is-out {
+  opacity: 0;
+  transform: translateY(-0.35em);
+}
+@media (prefers-reduced-motion: reduce) {
+  .s-hero-rotate-text {
+    transition: none;
+  }
+}

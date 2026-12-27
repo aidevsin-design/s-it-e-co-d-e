@@ -35,6 +35,7 @@ import {
   listOrdersForAdmin,
   listOrdersForUser,
 } from "@/lib/repositories/orders";
+import { getAdminDashboardStats } from "@/lib/repositories/admin-dashboard";
 import { SESSION_COOKIE } from "@/lib/auth/users";
 
 const ORIGIN = "http://localhost:3000";
@@ -437,5 +438,44 @@ describe("orders API", () => {
     expect(own.status).toBe(200);
     const ownBody = await own.json();
     expect(ownBody.order.status).toBe("cancelled");
+  });
+});
+
+describe("admin dashboard stats", () => {
+  it("آمار واقعی محصولات/سفارش‌ها/درآمد پرداخت‌شده و آخرین سفارش‌ها را برمی‌گرداند", async () => {
+    const before = await getAdminDashboardStats();
+
+    const pending = await createOrderForUser("u-sara", {
+      items: [{ productId: "seo-api", quantity: 1 }],
+    });
+    const paid = await createOrderForUser("u-arash", {
+      items: [{ productId: "tts-api", quantity: 2 }],
+    });
+    const db = await getDb();
+    await db.query("UPDATE orders SET status = 'paid' WHERE id = $1", [paid.order.id]);
+
+    const after = await getAdminDashboardStats();
+    expect(after.orders.total).toBe(before.orders.total + 2);
+    expect(after.orders.paidCount).toBe(before.orders.paidCount + 1);
+    expect(after.orders.revenuePaid).toBe(before.orders.revenuePaid + paid.order.total);
+    expect(after.orders.byStatus.paid).toBe(before.orders.byStatus.paid + 1);
+    expect(after.orders.byStatus.pending_payment).toBe(before.orders.byStatus.pending_payment + 1);
+    expect(after.orders.last30Days).toBe(before.orders.last30Days + 2);
+    expect(after.products.total).toBeGreaterThan(0);
+    expect(after.products.total).toBe(
+      after.products.published + after.products.draft + after.products.archived,
+    );
+    expect(after.users.total).toBeGreaterThanOrEqual(3);
+    expect(after.recentOrders.length).toBeLessThanOrEqual(8);
+    expect(after.recentOrders[0]).toMatchObject({
+      id: paid.order.id,
+      orderNumber: paid.order.orderNumber,
+      status: "paid",
+      total: paid.order.total,
+      currency: paid.order.currency,
+    });
+    expect(typeof after.recentOrders[0]?.customerName).toBe("string");
+    expect(after.recentOrders.some((o) => o.id === pending.order.id)).toBe(true);
+    expect(JSON.stringify(after)).not.toContain("password");
   });
 });

@@ -293,8 +293,9 @@ button.s-topbar-item:hover {
   min-height: var(--s-header-height);
   display: flex;
   align-items: center;
-  gap: 20px;
+  gap: 14px;
   padding-block: 10px;
+  position: relative;
 }
 .s-header.is-compact .s-mainbar {
   min-height: 64px;

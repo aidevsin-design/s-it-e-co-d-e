@@ -1,5 +1,38 @@
 # Test Report
 
+## اجرای 8 — 2026-12-27
+
+### محیط
+- OS: Windows (win32)
+- Node: v22.21.0 / npm (lockfile موجود)
+- Command runner: `npm.cmd` (PowerShell)
+- DB تست: PGlite حافظه‌ای (`memory://`)؛ smoke: build تولیدی + PGlite فایل موقت
+
+### نتایج
+- `npm.cmd run typecheck` ✅ PASS
+- `npm.cmd run lint` ✅ PASS (بدون خطا و بدون هشدار)
+- `npm.cmd run test` ✅ PASS
+  - Test Files: 10 passed (10)
+  - Tests: 147 passed (147)
+  - Duration: 59.09s
+  - فایل جدید: `tests/order-payment-cancel.test.ts` (۹ تست)؛ `tests/orders.test.ts` از ۸ به ۹ تست رسید (آمار داشبورد)
+- `npm.cmd run build` ✅ PASS (Next.js 16.5.3 Turbopack؛ مسیرهای جدید `/tools`، `/admin/header` و `/api/orders/[id]/cancel` در خروجی build دیده شدند)
+- بدون migration جدید (هر ۵ migration قبلی بدون تغییر و idempotent).
+
+### تغییرات تست این اجرا
+- `tests/orders.test.ts` — `describe("admin dashboard stats")`: آمار قبل/بعد از سفارش `pending_payment` و سفارش `paid` (fixture با SQL) شامل `orders.total`، `paidCount`، `revenuePaid`، `byStatus`، سفارش‌های ۳۰ روز اخیر، سازگاری مجموع محصولات، `recentOrders.length ≤ 8` و نبود `password` در خروجی.
+- `tests/order-payment-cancel.test.ts` (جدید، ۹ تست):
+  - `buildOrderPaymentPanelView`: فقط فیلدهای مجاز تراکنش (`amount`/`currency`/`provider`/`status`/`createdAt`/`paidAt` برای `paid`) و حذف `redirectUrl`/`failureReason`/`providerReference`/شناسه‌ها؛ `canPay` فقط با درگاه فعال + `pending_payment`؛ داده نامعتبر/تاریخ نامعتبر/مبلغ منفی → fallback.
+  - لغو خریدار در repository/API: فقط مالک، لغو تراکنش `pending` با دلیل خریدار، لغو دوباره `409`، سفارش `paid` `409`، مهمان `401`، Origin نامعتبر `403`، شناسه بدفرمت `400`، غیرمالک/ناموجود `404`، پاسخ `no-store`، Audit یک‌بار `order.cancel` با `cancelledBy: "customer"`، عدم امکان شروع پرداخت پس از لغو.
+  - پنل با داده واقعی: غیرفعال در ابتدا؛ تراکنش `pending` با provider شبیه‌ساز و عدم افشای اسرار در نما؛ پرداخت موفق با webhook → `paid` شدن سفارش، `canPay: false`، نمایش `paidAt` و عدم افشای اسرار.
+- مجموع تست‌ها: ۹ فایل / ۱۳۷ تست → **۱۰ فایل / ۱۴۷ تست**
+
+### تست‌های اجرا نشده / شکاف
+- HTTP smoke اختصاصی برای اجرای ۸ (داشبورد `/admin`، انتقال `/admin/header`، صفحه `/tools`، لغو خریدار از UI و پنل پرداخت در build تولیدی) اجرا نشد؛ منطق سمت سرور با Vitest پوشش داده شد و build موفق بود.
+- کلیک واقعی مرورگر/Playwright برای داشبورد، پنل پرداخت، لغو خریدار، صفحه ابزارها، پریست‌های تم و تیتر چرخان آزمایش نشد.
+- درگاه پرداخت واقعی همچنان غیرفعال است؛ رویداد refund، اعلان/ایمیل، منبع خودکار فایل/لایسنس و فاکتور مالیاتی رسمی پیاده نشده‌اند. ۵ ابزار صفحه `/tools` و پیش‌نمایش دستیار ایستا هستند.
+- اجرای واقعی CI روی GitHub Actions هنوز بررسی نشده است.
+
 ## اجرای 7 — 2026-12-26
 
 ### محیط

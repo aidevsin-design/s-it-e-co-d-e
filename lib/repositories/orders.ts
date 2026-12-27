@@ -397,23 +397,32 @@ export async function getOrderCustomer(orderId: string): Promise<OrderCustomer |
   };
 }
 
-/**
- * لغو سفارش توسط مدیر. در این مرحله فقط گذار «در انتظار پرداخت → لغوشده» مجاز است؛
- * چون درگاه پرداخت هنوز فعال نیست، هیچ سفارش پرداخت‌شده‌ای برای بازپرداخت وجود ندارد.
- */
-export async function cancelOrderAsAdmin(orderId: string): Promise<Order | null> {
+async function cancelPendingOrder(
+  orderId: string,
+  options: { userId?: string; reason: string },
+): Promise<Order | null> {
   const db = await getDb();
   const outcome = await db.transaction(async (tx): Promise<{ found: boolean }> => {
+    const params: unknown[] = [orderId];
+    let ownershipClause = "";
+    if (options.userId) {
+      params.push(options.userId);
+      ownershipClause = ` AND user_id = $${params.length}`;
+    }
+
     const updated = await tx.query<{ id: string }>(
       `UPDATE orders
           SET status = 'cancelled',
               updated_at = NOW()
-        WHERE id = $1 AND status = 'pending_payment'
+        WHERE id = $1 AND status = 'pending_payment'${ownershipClause}
         RETURNING id`,
-      [orderId],
+      params,
     );
     if (updated.rowCount === 0) {
-      const existing = await tx.query<{ status: string }>("SELECT status FROM orders WHERE id = $1 LIMIT 1", [orderId]);
+      const existing = await tx.query<{ status: string }>(
+        `SELECT status FROM orders WHERE id = $1${options.userId ? " AND user_id = $2" : ""} LIMIT 1`,
+        params,
+      );
       const row = existing.rows[0];
       if (!row) return { found: false };
       throw new OrderWriteError("این سفارش دیگر در وضعیت «در انتظار پرداخت» نیست و قابل لغو نیست.", 409);
@@ -424,15 +433,28 @@ export async function cancelOrderAsAdmin(orderId: string): Promise<Order | null>
     await tx.query(
       `UPDATE payment_intents
           SET status = 'cancelled',
-              failure_reason = 'سفارش توسط مدیر لغو شد.',
+              failure_reason = $2,
               updated_at = NOW()
         WHERE order_id = $1 AND status = 'pending'`,
-      [orderId],
+      [orderId, options.reason],
     );
     return { found: true };
   });
   if (!outcome.found) return null;
   return getOrderById(orderId);
+}
+
+/**
+ * لغو سفارش توسط مدیر. در این مرحله فقط گذار «در انتظار پرداخت → لغوشده» مجاز است؛
+ * چون درگاه پرداخت هنوز فعال نیست، هیچ سفارش پرداخت‌شده‌ای برای بازپرداخت وجود ندارد.
+ */
+export async function cancelOrderAsAdmin(orderId: string): Promise<Order | null> {
+  return cancelPendingOrder(orderId, { reason: "سفارش توسط مدیر لغو شد." });
+}
+
+/** لغو سفارش توسط خود خریدار؛ فقط سفارش متعلق به همان کاربر و فقط در وضعیت «در انتظار پرداخت». */
+export async function cancelOrderForUser(orderId: string, userId: string): Promise<Order | null> {
+  return cancelPendingOrder(orderId, { userId, reason: "سفارش توسط خریدار لغو شد." });
 }
 
 export async function listOrdersForAdmin(options?: {

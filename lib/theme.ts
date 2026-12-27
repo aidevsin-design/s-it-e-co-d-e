@@ -63,6 +63,32 @@ export const APPEARANCE_PRESETS: AppearancePreset[] = [
       topbar: { bg: "#241017", text: "#F6DFE6" },
     },
   },
+  {
+    id: "violet",
+    name: { fa: "بنفش", en: "Violet" },
+    hint: { fa: "بنفش مدرن + فیروزه‌ای", en: "Modern violet with cyan" },
+    swatches: ["#6D4DE3", "#22B8CF", "#17132A"],
+    appearance: {
+      preset: "violet",
+      radius: "soft",
+      light: { brand: "#6D4DE3", accent: "#22B8CF", headerBg: "#FCFBFF", pageBg: "#F4F3FA" },
+      dark: { brand: "#9A84F5", accent: "#4DD8EA", headerBg: "#151226", pageBg: "#0D0B18" },
+      topbar: { bg: "#17132A", text: "#E4E0F5" },
+    },
+  },
+  {
+    id: "graphite",
+    name: { fa: "گرافیت", en: "Graphite" },
+    hint: { fa: "خنثی حرفه‌ای + لیمویی", en: "Pro graphite with lime" },
+    swatches: ["#2F6B5E", "#C7D94A", "#141A19"],
+    appearance: {
+      preset: "graphite",
+      radius: "crisp",
+      light: { brand: "#2F6B5E", accent: "#C7D94A", headerBg: "#FCFDFC", pageBg: "#F3F5F4" },
+      dark: { brand: "#67B39F", accent: "#D7E86A", headerBg: "#141A19", pageBg: "#0C1110" },
+      topbar: { bg: "#141A19", text: "#DEE7E4" },
+    },
+  },
 ];
 
 export function getPreset(id: string): AppearancePreset | undefined {

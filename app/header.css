@@ -15,7 +15,7 @@
 .s-nav-list {
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: 0;
   list-style: none;
   margin: 0;
   padding: 0;
@@ -23,14 +23,17 @@
 .s-nav-item {
   position: relative;
 }
+.s-nav-item.has-panel:has(> .s-mega) {
+  position: static;
+}
 .s-nav-link {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
   min-height: 42px;
-  padding: 8px 14px;
+  padding: 8px 10px;
   border-radius: 10px;
-  font-size: 0.92rem;
+  font-size: 0.88rem;
   font-weight: 700;
   color: var(--s-ink-soft);
   white-space: nowrap;
@@ -92,7 +95,7 @@
   border: 1px solid var(--s-border);
   border-radius: 20px;
   box-shadow: var(--s-shadow-lg);
-  padding: 20px;
+  padding: 14px;
   opacity: 0;
   pointer-events: none;
   visibility: hidden;
@@ -175,8 +178,8 @@
 .s-mega-link {
   display: flex;
   align-items: flex-start;
-  gap: 10px;
-  padding: 9px 10px;
+  gap: 8px;
+  padding: 6px 8px;
   border-radius: 10px;
   color: var(--s-ink-soft);
   transition: background-color var(--s-dur) var(--s-ease), color var(--s-dur) var(--s-ease);
@@ -211,11 +214,10 @@
   flex-wrap: wrap;
 }
 .s-mega-link-desc {
-  font-size: 0.72rem;
-  line-height: 1.7;
-  color: var(--s-muted);
-  display: block;
+  display: none;
 }
+
+
 
 /* Level 3 small sub-links */
 .s-mega-sublinks {
@@ -229,8 +231,8 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 5px 0;
-  font-size: 0.74rem;
+  padding: 3px 0;
+  font-size: 0.72rem;
   color: var(--s-muted);
   transition: color var(--s-dur) var(--s-ease);
 }
@@ -250,12 +252,12 @@
 .s-mega-promo {
   background: linear-gradient(180deg, #122926 0%, #0e1f1c 100%);
   color: #e7f0ec;
-  border-radius: 16px;
-  padding: 24px;
+  border-radius: 14px;
+  padding: 16px;
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
-  min-height: 260px;
+  min-height: 0;
   position: relative;
   overflow: hidden;
   border: 1px solid rgba(255,255,255,0.06);
@@ -293,20 +295,18 @@
   position: relative;
 }
 .s-mega-promo-title {
-  font-size: 1.35rem;
+  font-size: 1.1rem;
   font-weight: 900;
-  line-height: 1.45;
-  color: #f5faf8;
-  margin: 0 0 10px 0;
-  position: relative;
+  line-height: 1.35;
+  margin: 0 0 8px;
+  color: #fff;
 }
+
 .s-mega-promo-desc {
-  font-size: 0.82rem;
-  line-height: 1.9;
-  color: #b7cbc4;
-  margin: 0 0 22px 0;
-  position: relative;
+  display: none;
 }
+
+
 .s-mega-promo-link {
   display: inline-flex;
   align-items: center;
@@ -336,10 +336,10 @@
 .s-mega-footer {
   display: flex;
   align-items: center;
-  gap: 8px 18px;
+  gap: 10px;
   flex-wrap: wrap;
-  padding: 14px 10px 2px;
-  margin-top: 14px;
+  padding: 10px 4px 0;
+  margin-top: 8px;
   border-top: 1px solid var(--s-border);
 }
 .s-mega-footer-link {
@@ -408,3 +408,15 @@
 @media (max-width: 1120px) {
   .s-desktop-nav { display: none; }
 }
+
+@media (max-width: 1280px) {
+  .s-nav-link { padding: 8px 8px; font-size: 0.84rem; }
+  .s-mainbar { gap: 10px; }
+}
+@media (max-width: 1120px) {
+  .s-nav-link { padding: 8px 7px; font-size: 0.82rem; gap: 3px; }
+}
+
+
+
+
