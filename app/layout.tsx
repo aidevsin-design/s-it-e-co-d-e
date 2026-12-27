@@ -12,6 +12,7 @@ import "./mobile.css";
 import "./home.css";
 import "./admin.css";
 import "./catalog.css";
+import "./tools.css";
 import { readHeaderConfig } from "@/lib/header-store";
 import { getCurrentUser } from "@/lib/auth/users";
 import { getStorefrontSnapshot } from "@/lib/repositories/catalog";

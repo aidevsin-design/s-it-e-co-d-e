@@ -4,237 +4,602 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import {
   ArrowLeft,
-  Bot,
-  Image as ImageIcon,
-  MessageSquareText,
-  Search,
-  Sparkles,
-  Wand2,
-  Workflow,
   AudioLines,
+  Bot,
+  ChevronDown,
+  Clock3,
   Eraser,
+  FileText,
+  Globe,
+  Image as ImageIcon,
+  LayoutTemplate,
+  LockKeyhole,
+  Mail,
+  Maximize2,
+  MessageCircle,
+  MessageSquareText,
+  MoreHorizontal,
+  PenLine,
+  Plus,
   ScanSearch,
+  Search,
+  Send,
+  Share2,
+  Sparkles,
+  Workflow,
+  X,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import {
+  PROMPT_SUGGESTIONS,
+  TOOL_CATEGORIES,
+  TOOL_TEMPLATES,
+  TOOLS,
+  countToolsByCategory,
+  filterTools,
+  type TemplateIconKey,
+  type ToolCategoryId,
+  type ToolIconKey,
+} from "@/lib/tools/catalog";
 
-type ToolCategory = "all" | "ai" | "image" | "text" | "site";
+type ToolsView = "tools" | "chat";
 
-type ToolItem = {
-  id: string;
-  title: string;
-  desc: string;
-  category: Exclude<ToolCategory, "all">;
-  icon: typeof Sparkles;
-  href?: string;
-  status: "ready" | "soon";
-  tag?: string;
+const TOOL_ICONS: Record<ToolIconKey, typeof Sparkles> = {
+  bot: Bot,
+  image: ImageIcon,
+  upscale: Maximize2,
+  erase: Eraser,
+  audio: AudioLines,
+  seo: ScanSearch,
+  summary: MessageSquareText,
+  automation: Workflow,
 };
 
-const CATEGORIES: { id: ToolCategory; label: string }[] = [
-  { id: "all", label: "همه ابزارها" },
-  { id: "ai", label: "هوش مصنوعی" },
-  { id: "image", label: "تصویر" },
-  { id: "text", label: "متن و محتوا" },
-  { id: "site", label: "سایت و سئو" },
-];
+const CATEGORY_ICONS: Record<ToolCategoryId, typeof Sparkles> = {
+  all: Sparkles,
+  ai: Bot,
+  image: ImageIcon,
+  text: PenLine,
+  site: Globe,
+};
 
-const TOOLS: ToolItem[] = [
-  {
-    id: "assistant",
-    title: "دستیار هوشمند کُدرا",
-    desc: "پرسش و پاسخ، ایده‌پردازی و راهنمایی برای انتخاب محصول و راه‌اندازی.",
-    category: "ai",
-    icon: Bot,
-    status: "soon",
-    tag: "به‌زودی",
-  },
-  {
-    id: "tts",
-    title: "تبدیل متن به گفتار",
-    desc: "تبدیل متن فارسی به صدای طبیعی با API آماده.",
-    category: "text",
-    icon: AudioLines,
-    href: "/products/tts-api",
-    status: "ready",
-    tag: "آماده",
-  },
-  {
-    id: "seo",
-    title: "تحلیل سئو",
-    desc: "بررسی رتبه، کلمات کلیدی و فرصت‌های رشد سایت.",
-    category: "site",
-    icon: ScanSearch,
-    href: "/products/seo-api",
-    status: "ready",
-    tag: "آماده",
-  },
-  {
-    id: "image-gen",
-    title: "تولید تصویر",
-    desc: "ساخت تصویر از متن برای بنر، محصول و محتوا.",
-    category: "image",
-    icon: ImageIcon,
-    status: "soon",
-    tag: "به‌زودی",
-  },
-  {
-    id: "bg-remove",
-    title: "حذف پس‌زمینه",
-    desc: "حذف سریع پس‌زمینه تصاویر محصول.",
-    category: "image",
-    icon: Eraser,
-    status: "soon",
-    tag: "به‌زودی",
-  },
-  {
-    id: "image-upscale",
-    title: "ارتقای کیفیت تصویر",
-    desc: "افزایش وضوح و بهبود کیفیت تصاویر.",
-    category: "image",
-    icon: Wand2,
-    status: "soon",
-    tag: "به‌زودی",
-  },
-  {
-    id: "text-summary",
-    title: "خلاصه‌ساز متن",
-    desc: "خلاصه کردن متن‌های طولانی به شکل خوانا.",
-    category: "text",
-    icon: MessageSquareText,
-    status: "soon",
-    tag: "به‌زودی",
-  },
-  {
-    id: "automation",
-    title: "وب‌هوک و اتوماسیون",
-    desc: "اتصال سرویس‌ها و خودکارسازی فرایندها.",
-    category: "site",
-    icon: Workflow,
-    href: "/products?cat=automation",
-    status: "ready",
-    tag: "آماده",
-  },
-];
+const TEMPLATE_ICONS: Record<TemplateIconKey, typeof Sparkles> = {
+  fileText: FileText,
+  share: Share2,
+  mail: Mail,
+  layout: LayoutTemplate,
+};
 
-const PROMPTS = [
-  "یک توضیح کوتاه برای محصولم بنویس",
-  "چطور سئوی سایت را بهتر کنم؟",
-  "برای فروشگاهم چه رباتی پیشنهاد می‌کنی؟",
-  "یک متن تبلیغاتی فارسی بساز",
-];
+const IMAGE_VISUALS: Record<string, string> = {
+  "image-gen": "is-gen",
+  "image-upscale": "is-upscale",
+  "image-remove-bg": "is-remove",
+};
 
 export function ToolsPage() {
-  const [active, setActive] = useState<ToolCategory>("all");
+  const [view, setView] = useState<ToolsView>("tools");
+  const [category, setCategory] = useState<ToolCategoryId>("all");
   const [query, setQuery] = useState("");
+  const [moreOpen, setMoreOpen] = useState(false);
+  const [draft, setDraft] = useState("");
+  const [notice, setNotice] = useState<string | null>(null);
 
-  const items = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return TOOLS.filter((tool) => {
-      if (active !== "all" && tool.category !== active) return false;
-      if (!q) return true;
-      return tool.title.toLowerCase().includes(q) || tool.desc.toLowerCase().includes(q);
-    });
-  }, [active, query]);
+  const counts = useMemo(() => countToolsByCategory(TOOLS), []);
+  const filteredTools = useMemo(
+    () => filterTools(TOOLS, { category, query }),
+    [category, query],
+  );
+  const featuredTools = useMemo(
+    () => TOOLS.filter((tool) => tool.featured),
+    [],
+  );
+
+  const activeCategory =
+    TOOL_CATEGORIES.find((item) => item.id === category) ?? TOOL_CATEGORIES[0];
+
+  function focusWorkspace() {
+    setTimeout(() => {
+      document
+        .getElementById("tools-workspace")
+        ?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 0);
+  }
+
+  function openChatWithPrompt(prompt: string, message: string) {
+    setDraft(prompt);
+    setNotice(message);
+    setView("chat");
+    focusWorkspace();
+  }
+
+  function startNewChat() {
+    setDraft("");
+    setNotice("گفتگوی جدید آماده است؛ اتصال دستیار هوشمند به‌زودی فعال می‌شود.");
+    setView("chat");
+    focusWorkspace();
+  }
+
+  function selectCategory(id: ToolCategoryId) {
+    setCategory(id);
+    setView("tools");
+    focusWorkspace();
+  }
+
+  function resetFilters() {
+    setCategory("all");
+    setQuery("");
+  }
+
+  function scrollToSection(id: string) {
+    setMoreOpen(false);
+    setView("tools");
+    setTimeout(() => {
+      document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 0);
+  }
+
+  function handleComposerSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setNotice("دستیار هوشمند هنوز به مدل هوش مصنوعی متصل نیست؛ این بخش فقط پیش‌نمایش رابط است.");
+  }
 
   return (
     <main className="tl-page" id="main-content">
-      <section className="tl-hero">
-        <div className="s-container tl-hero-inner">
+      <section className="tl-top">
+        <div className="s-container tl-top-inner">
           <div>
-            <p className="tl-eyebrow"><Sparkles size={14} aria-hidden="true" /> ابزارهای کُدرا</p>
+            <p className="tl-eyebrow">
+              <Sparkles size={14} aria-hidden="true" />
+              ابزارهای کُدرا
+            </p>
             <h1 className="tl-title">ابزارها، همه در یک جا</h1>
-            <p className="tl-sub">ابزارهای هوشمند و کاربردی برای ساخت، رشد و خودکارسازی کسب‌وکار دیجیتال شما.</p>
+            <p className="tl-sub">
+              فضای کاری یکپارچه برای گفتگو، تولید محتوا و ابزارهای کاربردی؛ با شفافیت کامل درباره
+              وضعیت واقعی هر ابزار.
+            </p>
           </div>
-          <div className="tl-search">
-            <Search size={18} aria-hidden="true" />
-            <input
-              type="search"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="جستجوی ابزار..."
-              aria-label="جستجوی ابزار"
-            />
+          <div className="tl-preview-pill">
+            <Clock3 size={15} aria-hidden="true" />
+            <span>پیش‌نمایش رابط — مدل هوش مصنوعی هنوز متصل نیست</span>
           </div>
         </div>
       </section>
 
-      <section className="s-container tl-layout">
-        <aside className="tl-side" aria-label="دسته‌بندی ابزارها">
-          <div className="tl-side-card">
-            <p className="tl-side-title">دسته‌بندی</p>
-            <div className="tl-cats">
-              {CATEGORIES.map((cat) => (
+      <section
+        className="s-container tl-workspace"
+        id="tools-workspace"
+        aria-label="فضای کاری ابزارها"
+      >
+        <aside className="tl-sidebar" aria-label="ناوبری ابزارها">
+          <div className="tl-brand">
+            <span className="tl-brand-logo" aria-hidden="true">
+              <Sparkles size={18} />
+            </span>
+            <div>
+              <strong>ابزارها</strong>
+              <span>کُدرا</span>
+            </div>
+          </div>
+
+          <div className="tl-switch" role="group" aria-label="انتخاب بخش">
+            <button
+              type="button"
+              className={cn("tl-switch-btn", view === "tools" && "is-active")}
+              aria-pressed={view === "tools"}
+              onClick={() => setView("tools")}
+            >
+              <LayoutTemplate size={15} aria-hidden="true" />
+              ابزارها
+            </button>
+            <button
+              type="button"
+              className={cn("tl-switch-btn", view === "chat" && "is-active")}
+              aria-pressed={view === "chat"}
+              onClick={() => {
+                setView("chat");
+                focusWorkspace();
+              }}
+            >
+              <MessageCircle size={15} aria-hidden="true" />
+              گفتگو
+            </button>
+          </div>
+
+          <button type="button" className="tl-new-chat" onClick={startNewChat}>
+            <Plus size={16} aria-hidden="true" />
+            گفتگوی جدید
+          </button>
+
+          <nav className="tl-nav" aria-label="دسته‌بندی ابزارها">
+            <p className="tl-nav-label">دسته‌بندی‌ها</p>
+            {TOOL_CATEGORIES.map((item) => {
+              const Icon = CATEGORY_ICONS[item.id];
+              const active = view === "tools" && category === item.id;
+              return (
                 <button
-                  key={cat.id}
+                  key={item.id}
                   type="button"
-                  className={cn("tl-cat", active === cat.id && "is-active")}
-                  onClick={() => setActive(cat.id)}
+                  className={cn("tl-nav-item", active && "is-active")}
+                  aria-pressed={active}
+                  onClick={() => selectCategory(item.id)}
                 >
-                  {cat.label}
+                  <Icon size={16} aria-hidden="true" />
+                  <span>{item.label}</span>
+                  <span className="tl-nav-count">{counts[item.id]}</span>
                 </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="tl-side-card tl-assistant-card">
-            <div className="tl-assistant-head">
-              <span className="tl-assistant-icon"><Bot size={18} aria-hidden="true" /></span>
-              <div>
-                <p className="tl-side-title">دستیار کُدرا</p>
-                <p className="tl-assistant-sub">پیش‌نمایش</p>
-              </div>
-            </div>
-            <div className="tl-chat-preview">
-              <div className="tl-chat-bubble is-bot">سلام 👋 امروز چطور می‌تونم کمکت کنم؟</div>
-              <div className="tl-chat-bubble is-user">برای فروشگاهم چه ابزاری پیشنهاد می‌کنی؟</div>
-              <div className="tl-chat-bubble is-bot">بر اساس نیازت می‌تونم ربات فروش، API یا ابزار اتوماسیون پیشنهاد بدم.</div>
-            </div>
-            <div className="tl-prompts">
-              {PROMPTS.map((p) => (
-                <span key={p} className="tl-prompt">{p}</span>
-              ))}
-            </div>
-            <p className="tl-assistant-note">اتصال دستیار هوشمند به‌زودی فعال می‌شود.</p>
-          </div>
-        </aside>
-
-        <div className="tl-main">
-          <div className="tl-main-head">
-            <h2 className="tl-main-title">
-              {CATEGORIES.find((c) => c.id === active)?.label ?? "ابزارها"}
-            </h2>
-            <span className="tl-count">{items.length} ابزار</span>
-          </div>
-
-          <div className="tl-grid">
-            {items.map((tool) => {
-              const Icon = tool.icon;
-              const inner = (
-                <>
-                  <div className="tl-card-top">
-                    <span className="tl-card-icon"><Icon size={20} aria-hidden="true" /></span>
-                    <span className={cn("tl-tag", tool.status === "ready" ? "is-ready" : "is-soon")}>{tool.tag}</span>
-                  </div>
-                  <h3 className="tl-card-title">{tool.title}</h3>
-                  <p className="tl-card-desc">{tool.desc}</p>
-                  <span className="tl-card-action">
-                    {tool.status === "ready" ? "مشاهده ابزار" : "به‌زودی"}
-                    <ArrowLeft size={15} className="s-flip-rtl" aria-hidden="true" />
-                  </span>
-                </>
-              );
-
-              return tool.href && tool.status === "ready" ? (
-                <Link key={tool.id} href={tool.href} className="tl-card">
-                  {inner}
-                </Link>
-              ) : (
-                <article key={tool.id} className="tl-card is-soon" aria-label={tool.title}>
-                  {inner}
-                </article>
               );
             })}
+          </nav>
+
+          <div className="tl-side-more">
+            <button
+              type="button"
+              className={cn("tl-more-btn", moreOpen && "is-open")}
+              aria-expanded={moreOpen}
+              aria-controls="tools-sidebar-more"
+              onClick={() => setMoreOpen((open) => !open)}
+            >
+              <MoreHorizontal size={16} aria-hidden="true" />
+              <span>بیشتر</span>
+              <ChevronDown size={14} aria-hidden="true" className="tl-more-chevron" />
+            </button>
+            {moreOpen ? (
+              <div id="tools-sidebar-more" className="tl-more-panel">
+                <button type="button" onClick={() => scrollToSection("tools-templates")}>
+                  قالب‌های آماده
+                </button>
+                <button type="button" onClick={() => scrollToSection("tools-catalog")}>
+                  کاتالوگ ابزارها
+                </button>
+                <button type="button" onClick={() => scrollToSection("tools-honesty")}>
+                  درباره این پیش‌نمایش
+                </button>
+                <Link href="/products?cat=api" onClick={() => setMoreOpen(false)}>
+                  محصولات هوش مصنوعی
+                </Link>
+                <Link href="/products" onClick={() => setMoreOpen(false)}>
+                  همه محصولات کُدرا
+                </Link>
+              </div>
+            ) : null}
           </div>
+
+          <p className="tl-side-honesty">
+            <LockKeyhole size={14} aria-hidden="true" />
+            <span>ابزارهای «به‌زودی» هنوز سرور یا مدل واقعی ندارند و فقط پیش‌نمایش رابط هستند.</span>
+          </p>
+        </aside>
+
+        <div className="tl-panel">
+          {notice ? (
+            <div className="tl-notice" role="status" aria-live="polite">
+              <Clock3 size={16} aria-hidden="true" />
+              <p>{notice}</p>
+              <button
+                type="button"
+                className="tl-notice-close"
+                aria-label="بستن پیام"
+                onClick={() => setNotice(null)}
+              >
+                <X size={14} aria-hidden="true" />
+              </button>
+            </div>
+          ) : null}
+
+          {view === "chat" ? (
+            <div className="tl-chat" id="tools-chat" role="region" aria-label="گفتگوی پیش‌نمایش">
+              <div className="tl-chat-messages" id="tools-message-container">
+                <span className="tl-chat-avatar" aria-hidden="true">
+                  <Sparkles size={24} />
+                </span>
+                <h2 className="tl-chat-title">سلام 👋</h2>
+                <p className="tl-chat-lead">امروز چطور می‌تونم کمکت کنم؟</p>
+                <p className="tl-chat-sub">
+                  دستیار هوشمند کُدرا هنوز فعال نشده است؛ این بخش پیش‌نمایش رابط گفتگو و
+                  پیشنهادهای شروع است.
+                </p>
+
+                <div className="tl-suggestions" aria-label="پیشنهادهای شروع گفتگو">
+                  {PROMPT_SUGGESTIONS.map((prompt) => (
+                    <button
+                      key={prompt}
+                      type="button"
+                      className="tl-suggestion"
+                      onClick={() => {
+                        setDraft(prompt);
+                        setNotice(
+                          "این پیشنهاد در کادر پیام قرار گرفت؛ ارسال به دستیار هنوز فعال نیست.",
+                        );
+                      }}
+                    >
+                      <Plus size={14} aria-hidden="true" />
+                      {prompt}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <form className="tl-composer" onSubmit={handleComposerSubmit}>
+                <label htmlFor="tools-composer-input" className="sr-only">
+                  پیام به دستیار کُدرا
+                </label>
+                <textarea
+                  id="tools-composer-input"
+                  rows={2}
+                  value={draft}
+                  onChange={(event) => setDraft(event.target.value)}
+                  placeholder="پیامی بنویس یا یکی از پیشنهادها را انتخاب کن..."
+                />
+                <div className="tl-composer-foot">
+                  <span className="tl-composer-hint">
+                    <Clock3 size={14} aria-hidden="true" />
+                    ارسال به مدل هنوز فعال نیست
+                  </span>
+                  <button
+                    type="submit"
+                    className="tl-send"
+                    aria-label="ارسال پیام (به‌زودی)"
+                    title="ارسال به‌زودی فعال می‌شود"
+                  >
+                    <Send size={16} aria-hidden="true" />
+                  </button>
+                </div>
+              </form>
+            </div>
+          ) : (
+            <>
+              <div className="tl-panel-head">
+                <div>
+                  <p className="tl-panel-eyebrow">کتابخانه ابزارها</p>
+                  <h2 className="tl-panel-title">{activeCategory.label}</h2>
+                  <p className="tl-panel-desc">{activeCategory.description}</p>
+                </div>
+                <div className="tl-search">
+                  <Search size={17} aria-hidden="true" />
+                  <input
+                    type="search"
+                    value={query}
+                    onChange={(event) => setQuery(event.target.value)}
+                    placeholder="جستجوی ابزار..."
+                    aria-label="جستجوی ابزار"
+                  />
+                  {query ? (
+                    <button
+                      type="button"
+                      className="tl-search-clear"
+                      aria-label="پاک کردن جستجو"
+                      onClick={() => setQuery("")}
+                    >
+                      <X size={14} aria-hidden="true" />
+                    </button>
+                  ) : null}
+                </div>
+              </div>
+
+              <section className="tl-welcome" aria-labelledby="tools-welcome-heading">
+                <div className="tl-welcome-head">
+                  <span className="tl-chat-avatar" aria-hidden="true">
+                    <Sparkles size={20} />
+                  </span>
+                  <div>
+                    <h2 className="tl-welcome-title" id="tools-welcome-heading">
+                      سلام 👋 امروز چطور می‌تونم کمکت کنم؟
+                    </h2>
+                    <p className="tl-welcome-sub">
+                      یک پیشنهاد را انتخاب کن تا در کادر گفتگو قرار بگیرد؛ دستیار هوشمند هنوز به
+                      مدل واقعی متصل نیست و پاسخی تولید نمی‌شود.
+                    </p>
+                  </div>
+                </div>
+                <div className="tl-suggestions" aria-label="پیشنهادهای شروع گفتگو">
+                  {PROMPT_SUGGESTIONS.map((prompt) => (
+                    <button
+                      key={prompt}
+                      type="button"
+                      className="tl-suggestion"
+                      onClick={() =>
+                        openChatWithPrompt(
+                          prompt,
+                          "این پیشنهاد در کادر پیام قرار گرفت؛ ارسال به دستیار هنوز فعال نیست.",
+                        )
+                      }
+                    >
+                      <Plus size={14} aria-hidden="true" />
+                      {prompt}
+                    </button>
+                  ))}
+                </div>
+              </section>
+
+              <section className="tl-section" aria-labelledby="tools-image-heading">
+                <div className="tl-section-head">
+                  <div>
+                    <h2 className="tl-section-title" id="tools-image-heading">
+                      <ImageIcon size={17} aria-hidden="true" />
+                      ابزارهای تصویری
+                    </h2>
+                    <p className="tl-section-sub">
+                      مدل‌های پیشنهادی برای تولید و ویرایش تصویر؛ هنوز به سرویس واقعی متصل نیستند.
+                    </p>
+                  </div>
+                  <span className="tl-section-badge">به‌زودی</span>
+                </div>
+
+                <div className="tl-image-grid">
+                  {featuredTools.map((tool) => {
+                    const Icon = TOOL_ICONS[tool.icon];
+                    const visualClass = IMAGE_VISUALS[tool.id] ?? "is-gen";
+                    return (
+                      <button
+                        key={tool.id}
+                        type="button"
+                        className="tl-image-card"
+                        onClick={() =>
+                          setNotice(
+                            `«${tool.title}» هنوز فعال نیست؛ به‌زودی می‌توانی از این بخش استفاده کنی.`,
+                          )
+                        }
+                      >
+                        <span className={cn("tl-image-visual", visualClass)} aria-hidden="true">
+                          <span className="tl-image-chip">
+                            {tool.id === "image-upscale"
+                              ? "۲× تا ۴×"
+                              : tool.id === "image-remove-bg"
+                                ? "PNG شفاف"
+                                : (tool.modelLabel ?? "به‌زودی")}
+                          </span>
+                          <span className="tl-image-icon">
+                            <Icon size={22} />
+                          </span>
+                        </span>
+                        <span className="tl-image-body">
+                          <strong>{tool.title}</strong>
+                          <span className="tl-image-desc">{tool.description}</span>
+                          <span className="tl-image-action">
+                            به‌زودی
+                            <ArrowLeft size={14} className="s-flip-rtl" aria-hidden="true" />
+                          </span>
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </section>
+
+              <section className="tl-section" id="tools-templates" aria-labelledby="tools-templates-heading">
+                <div className="tl-section-head">
+                  <div>
+                    <h2 className="tl-section-title" id="tools-templates-heading">
+                      <LayoutTemplate size={17} aria-hidden="true" />
+                      قالب‌های آماده
+                    </h2>
+                    <p className="tl-section-sub">
+                      یک قالب را انتخاب کن تا متن شروع در گفتگوی پیش‌نمایش قرار بگیرد.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="tl-template-grid">
+                  {TOOL_TEMPLATES.map((template) => {
+                    const Icon = TEMPLATE_ICONS[template.icon];
+                    return (
+                      <button
+                        key={template.id}
+                        type="button"
+                        className="tl-template"
+                        onClick={() =>
+                          openChatWithPrompt(
+                            template.prompt,
+                            `قالب «${template.title}» در کادر پیام قرار گرفت؛ ارسال به‌زودی فعال می‌شود.`,
+                          )
+                        }
+                      >
+                        <span className="tl-template-top">
+                          <span className="tl-template-icon" aria-hidden="true">
+                            <Icon size={17} />
+                          </span>
+                          <span className="tl-template-tag">{template.tag}</span>
+                        </span>
+                        <strong>{template.title}</strong>
+                        <span className="tl-template-desc">{template.description}</span>
+                        <span className="tl-template-action">
+                          استفاده از قالب
+                          <ArrowLeft size={13} className="s-flip-rtl" aria-hidden="true" />
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </section>
+
+              <section className="tl-section" id="tools-catalog" aria-labelledby="tools-catalog-heading">
+                <div className="tl-section-head">
+                  <div>
+                    <h2 className="tl-section-title" id="tools-catalog-heading">
+                      {category === "all" && !query.trim()
+                        ? "همه ابزارها"
+                        : `نتیجه فیلتر (${activeCategory.label})`}
+                    </h2>
+                    <p className="tl-section-sub">
+                      ابزارهای «آماده» به صفحه محصول واقعی وصل‌اند؛ بقیه فقط پیش‌نمایش هستند.
+                    </p>
+                  </div>
+                  <span className="tl-count">{filteredTools.length} ابزار</span>
+                </div>
+
+                <div className="tl-grid">
+                  {filteredTools.length === 0 ? (
+                    <div className="tl-empty">
+                      <Search size={22} aria-hidden="true" />
+                      <p>ابزاری با این فیلتر یا عبارت پیدا نشد.</p>
+                      <button type="button" onClick={resetFilters}>
+                        پاک کردن فیلترها
+                      </button>
+                    </div>
+                  ) : (
+                    filteredTools.map((tool) => {
+                      const Icon = TOOL_ICONS[tool.icon];
+                      const inner = (
+                        <>
+                          <span className="tl-card-top">
+                            <span className="tl-card-icon" aria-hidden="true">
+                              <Icon size={19} />
+                            </span>
+                            <span
+                              className={cn(
+                                "tl-tag",
+                                tool.status === "ready" ? "is-ready" : "is-soon",
+                              )}
+                            >
+                              {tool.status === "ready" ? "آماده" : "به‌زودی"}
+                            </span>
+                          </span>
+                          <strong className="tl-card-title">{tool.title}</strong>
+                          <span className="tl-card-desc">{tool.description}</span>
+                          <span className="tl-card-action">
+                            {tool.status === "ready" ? "مشاهده محصول" : "به‌زودی"}
+                            <ArrowLeft size={14} className="s-flip-rtl" aria-hidden="true" />
+                          </span>
+                        </>
+                      );
+
+                      return tool.status === "ready" && tool.href ? (
+                        <Link key={tool.id} href={tool.href} className="tl-card">
+                          {inner}
+                        </Link>
+                      ) : (
+                        <button
+                          key={tool.id}
+                          type="button"
+                          className="tl-card is-soon"
+                          onClick={() =>
+                            setNotice(
+                              `«${tool.title}» هنوز فعال نیست؛ این کارت فقط پیش‌نمایش رابط است.`,
+                            )
+                          }
+                        >
+                          {inner}
+                        </button>
+                      );
+                    })
+                  )}
+                </div>
+              </section>
+
+              <section className="tl-honesty" id="tools-honesty" aria-label="درباره این پیش‌نمایش">
+                <LockKeyhole size={18} aria-hidden="true" />
+                <div>
+                  <strong>درباره این پیش‌نمایش</strong>
+                  <p>
+                    این صفحه یک فضای کاری نمایشی است. تولید تصویر، حذف پس‌زمینه، بزرگ‌نمایی
+                    تصویر، دستیار هوشمند و خلاصه‌ساز متن هنوز به مدل یا سرور واقعی متصل نیستند و
+                    هیچ خروجی ساختگی نمایش داده نمی‌شود. ابزارهای دارای برچسب «آماده» فقط به
+                    صفحه محصول واقعی خود در کُدرا لینک می‌شوند.
+                  </p>
+                </div>
+              </section>
+            </>
+          )}
         </div>
       </section>
     </main>
