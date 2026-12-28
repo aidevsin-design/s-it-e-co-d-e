@@ -47,6 +47,120 @@ const EXPECTED_ENGLISH_NAMES = [
   "Candid",
   "Carbon Voice",
   "CB Insights",
+  "Waystation",
+  "Webflow",
+  "Windsor.ai",
+  "Wix",
+  "WordPress.com",
+  "Yardi Virtuoso",
+  "Zapier",
+  "Zocks",
+  "ZoomInfo",
+  "Square",
+  "Stytch",
+  "Supabase",
+  "Supadata",
+  "Supermetrics",
+  "Synapse",
+  "Tako",
+  "Tango",
+  "Tavily",
+  "Telnyx",
+  "ThoughtSpot",
+  "Ticket Tailor",
+  "Todoist",
+  "Udemy Business",
+  "Vibe Marketing",
+  "Vibe Prospecting",
+  "Port",
+  "PostHog",
+  "Postman",
+  "Prisma",
+  "Pylon",
+  "QuantConnect",
+  "Quartr",
+  "Ramp",
+  "Razorpay",
+  "Replicate",
+  "Resend",
+  "RudderStack",
+  "S&P Global",
+  "Sanity",
+  "Scholar Gateway",
+  "ScrapeGraphAI",
+  "Mercado Pago",
+  "Mercury",
+  "Metaview",
+  "Microsoft 365",
+  "Mixpanel",
+  "monday.com",
+  "Moody's",
+  "Morningstar",
+  "MotherDuck",
+  "MSCI",
+  "MT Newswires",
+  "Neon",
+  "Netlify",
+  "New Relic",
+  "Octagon",
+  "Omi",
+  "Hugging Face",
+  "Hyper3D Rodin",
+  "IFTTT",
+  "ImageKit",
+  "Indeed",
+  "InstantDB",
+  "Intercom",
+  "Jam",
+  "Jotform",
+  "Klaviyo",
+  "Krisp",
+  "Lara",
+  "Lilt",
+  "Local Falcon",
+  "Lorikeet",
+  "LSEG",
+  "Debugg AI",
+  "DevRev",
+  "DexPaprika",
+  "Dice",
+  "Dodo Payments",
+  "Edubase",
+  "Egnyte",
+  "Enterpret Wisdom",
+  "Espressif RainMaker",
+  "Exa",
+  "Fellow",
+  "Fever Event Discovery",
+  "Figma",
+  "Financial Datasets",
+  "Firecrawl",
+  "Fireflies",
+  "Fiscal.ai",
+  "Gamma",
+  "GitLab",
+  "Glif",
+  "Google Chat",
+  "Google Docs",
+  "Google Maps Code Assist",
+  "Google Search Console",
+  "Google Slides",
+  "Cloudflare Observability",
+  "Cloudflare Radar",
+  "Cloudinary",
+  "CoinMarketCap",
+  "CoinStats",
+  "Common Room",
+  "Consensus",
+  "Contentful",
+  "Context7",
+  "Craft",
+  "Crossbeam",
+  "Daloopa",
+  "Dart",
+  "DataForSEO",
+  "DataHub Cloud",
+  "Day AI",
 ];
 
 describe("connections / MCP library data", () => {
@@ -65,8 +179,8 @@ describe("connections / MCP library data", () => {
     ]);
   });
 
-  it("includes all 37 reference connectors exactly once with valid fields", () => {
-    expect(MCP_CONNECTORS).toHaveLength(37);
+  it("includes all 151 reference connectors exactly once with valid fields", () => {
+    expect(MCP_CONNECTORS).toHaveLength(151);
     expect(MCP_CONNECTORS.map((connector) => connector.nameEn)).toEqual(EXPECTED_ENGLISH_NAMES);
 
     const ids = MCP_CONNECTORS.map((connector) => connector.id);
@@ -96,9 +210,9 @@ describe("connections / MCP library data", () => {
     }
   });
 
-  it("builds a 34-item directory excluding the sample-managed strip", () => {
+  it("builds a 148-item directory excluding the sample-managed strip", () => {
     const directory = getMcpDirectory();
-    expect(directory).toHaveLength(34);
+    expect(directory).toHaveLength(148);
     expect(directory.some((connector) => connector.previewManaged)).toBe(false);
     expect(directory.map((connector) => connector.id)).not.toContain("elevenlabs");
     expect(directory.map((connector) => connector.id)).not.toContain("miro");
@@ -122,12 +236,12 @@ describe("connections / MCP library data", () => {
     const directory = getMcpDirectory();
     const counts = countMcpByCategory(directory);
     expect(counts).toEqual({
-      all: 34,
-      productivity: 11,
-      developer: 8,
-      commerce: 4,
-      data: 6,
-      content: 5,
+      all: 148,
+      productivity: 31,
+      developer: 36,
+      commerce: 22,
+      data: 36,
+      content: 23,
     });
     const sum = counts.productivity + counts.developer + counts.commerce + counts.data + counts.content;
     expect(sum).toBe(counts.all);
@@ -162,12 +276,15 @@ describe("connections / MCP filtering", () => {
     expect(filterMcpConnectors(directory, { query: "سئو" }).map((item) => item.id)).toEqual([
       "ahrefs",
       "airops",
+      "dataforseo",
     ]);
     expect(filterMcpConnectors(directory, { query: "اشتراک‌ها" }).map((item) => item.id)).toEqual([
       "stripe",
+      "razorpay",
+      "dodo-payments",
     ]);
     const dataLabelMatches = filterMcpConnectors(directory, { query: "داده و تحلیل" });
-    expect(dataLabelMatches).toHaveLength(6);
+    expect(dataLabelMatches).toHaveLength(36);
     expect(dataLabelMatches.every((item) => item.category === "data")).toBe(true);
   });
 
@@ -176,6 +293,12 @@ describe("connections / MCP filtering", () => {
     expect(filterMcpConnectors(directory, { query: "پرداخت ها" }).map((item) => item.id)).toEqual([
       "stripe",
       "airwallex",
+      "square",
+      "ramp",
+      "razorpay",
+      "mercado-pago",
+      "mercury",
+      "dodo-payments",
     ]);
     expect(filterMcpConnectors(directory, { query: "به‌زودی" })).toHaveLength(directory.length);
     expect(filterMcpConnectors(directory, { query: "  به زودی  " })).toHaveLength(directory.length);
@@ -183,9 +306,33 @@ describe("connections / MCP filtering", () => {
 
   it("filters by category and combines with search and category labels", () => {
     const directory = getMcpDirectory();
+    const commerceIds = [
+      "stripe",
+      "airwallex",
+      "attio",
+      "brex",
+      "zoominfo",
+      "square",
+      "synapse",
+      "tango",
+      "ticket-tailor",
+      "vibe-prospecting",
+      "pylon",
+      "ramp",
+      "razorpay",
+      "mercado-pago",
+      "mercury",
+      "intercom",
+      "klaviyo",
+      "lorikeet",
+      "dodo-payments",
+      "fever-event-discovery",
+      "common-room",
+      "crossbeam",
+    ];
     expect(
       filterMcpConnectors(directory, { category: "commerce" }).map((item) => item.id),
-    ).toEqual(["stripe", "airwallex", "attio", "brex"]);
+    ).toEqual(commerceIds);
     expect(
       filterMcpConnectors(directory, { category: "commerce", query: "جهانی" }).map(
         (item) => item.id,
@@ -195,13 +342,54 @@ describe("connections / MCP filtering", () => {
       filterMcpConnectors(directory, { category: "commerce", query: "پرداخت" }).map(
         (item) => item.id,
       ),
-    ).toEqual(["stripe", "airwallex", "attio", "brex"]);
+    ).toEqual(commerceIds);
     expect(
       filterMcpConnectors(directory, { category: "commerce", query: "سئو" }),
     ).toEqual([]);
     expect(
       filterMcpConnectors(directory, { query: "فروش و پرداخت" }).map((item) => item.id),
-    ).toEqual(["stripe", "airwallex", "attio", "brex"]);
+    ).toEqual(commerceIds);
+  });
+
+  it("keeps the expanded reference batch searchable with honest placeholders", () => {
+    const directory = getMcpDirectory();
+    expect(filterMcpConnectors(directory, { query: "waystation" }).map((item) => item.id)).toEqual([
+      "waystation",
+    ]);
+    expect(filterMcpConnectors(directory, { query: "gitlab" }).map((item) => item.id)).toEqual([
+      "gitlab",
+    ]);
+    expect(filterMcpConnectors(directory, { query: "مایکروسافت" }).map((item) => item.id)).toEqual([
+      "microsoft-365",
+    ]);
+    expect(filterMcpConnectors(directory, { query: "فایرفلایز" }).map((item) => item.id)).toEqual([
+      "fireflies",
+    ]);
+    expect(filterMcpConnectors(directory, { query: "quantconnect" }).map((item) => item.id)).toEqual([
+      "quantconnect",
+    ]);
+
+    const placeholder = "توضیحی برای این سرویس در فهرست مرجع ثبت نشده است.";
+    const placeholders = MCP_CONNECTORS.filter((connector) => connector.description === placeholder);
+    expect(placeholders.map((connector) => connector.id)).toEqual([
+      "base44",
+      "candid",
+      "zocks",
+      "zoominfo",
+      "synapse",
+      "tango",
+      "vibe-prospecting",
+      "omi",
+      "krisp",
+      "lseg",
+      "consensus",
+      "craft",
+      "day-ai",
+    ]);
+    for (const connector of placeholders) {
+      expect(connector.nameEn).not.toBe("—");
+      expect(connector.name).not.toContain("—");
+    }
   });
 
   it("does not mutate the connector list when filtering", () => {
@@ -211,6 +399,6 @@ describe("connections / MCP filtering", () => {
     expect(result.length).toBeGreaterThan(0);
     expect(result.every((connector) => connector.category === "data")).toBe(true);
     expect(directory.map((connector) => ({ ...connector }))).toEqual(snapshot);
-    expect(MCP_CONNECTORS).toHaveLength(37);
+    expect(MCP_CONNECTORS).toHaveLength(151);
   });
 });
