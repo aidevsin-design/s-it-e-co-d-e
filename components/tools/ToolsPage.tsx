@@ -5,6 +5,7 @@ import { useMemo, useState } from "react";
 import {
   ArrowLeft,
   AudioLines,
+  Blocks,
   Bot,
   ChevronDown,
   Clock3,
@@ -20,6 +21,7 @@ import {
   MessageSquareText,
   MoreHorizontal,
   PenLine,
+  PlugZap,
   Plus,
   ScanSearch,
   Search,
@@ -41,8 +43,32 @@ import {
   type ToolCategoryId,
   type ToolIconKey,
 } from "@/lib/tools/catalog";
+import {
+  MCP_CATEGORIES,
+  MCP_CONNECTORS,
+  countMcpByCategory,
+  filterMcpConnectors,
+  getMcpDirectory,
+  getPreviewManagedConnectors,
+  mcpCategoryLabel,
+  type McpCategoryId,
+  type McpConnector,
+} from "@/lib/tools/connections";
 
-type ToolsView = "tools" | "chat";
+type ToolsView = "tools" | "chat" | "connections";
+
+function connectorInitial(connector: McpConnector): string {
+  const source = connector.nameEn.trim() || connector.name.trim();
+  return source.charAt(0).toUpperCase() || "M";
+}
+
+function connectorTone(id: string): number {
+  let hash = 0;
+  for (let index = 0; index < id.length; index += 1) {
+    hash = (hash * 31 + id.charCodeAt(index)) % 6;
+  }
+  return Math.abs(hash);
+}
 
 const TOOL_ICONS: Record<ToolIconKey, typeof Sparkles> = {
   bot: Bot,
@@ -80,6 +106,8 @@ export function ToolsPage() {
   const [view, setView] = useState<ToolsView>("tools");
   const [category, setCategory] = useState<ToolCategoryId>("all");
   const [query, setQuery] = useState("");
+  const [mcpCategory, setMcpCategory] = useState<McpCategoryId>("all");
+  const [mcpQuery, setMcpQuery] = useState("");
   const [moreOpen, setMoreOpen] = useState(false);
   const [draft, setDraft] = useState("");
   const [notice, setNotice] = useState<string | null>(null);
@@ -92,6 +120,13 @@ export function ToolsPage() {
   const featuredTools = useMemo(
     () => TOOLS.filter((tool) => tool.featured),
     [],
+  );
+  const previewManagedConnectors = useMemo(() => getPreviewManagedConnectors(), []);
+  const mcpDirectory = useMemo(() => getMcpDirectory(), []);
+  const mcpCounts = useMemo(() => countMcpByCategory(mcpDirectory), [mcpDirectory]);
+  const filteredMcp = useMemo(
+    () => filterMcpConnectors(mcpDirectory, { category: mcpCategory, query: mcpQuery }),
+    [mcpDirectory, mcpCategory, mcpQuery],
   );
 
   const activeCategory =
@@ -125,9 +160,28 @@ export function ToolsPage() {
     focusWorkspace();
   }
 
+  function openConnections() {
+    setMoreOpen(false);
+    setView("connections");
+    focusWorkspace();
+  }
+
   function resetFilters() {
     setCategory("all");
     setQuery("");
+  }
+
+  function resetMcpFilters() {
+    setMcpCategory("all");
+    setMcpQuery("");
+  }
+
+  function previewMcpAction(connector: McpConnector, action: "manage" | "add") {
+    setNotice(
+      action === "manage"
+        ? `«${connector.name}» فقط پیش‌نمایش رابط است؛ هیچ اتصال واقعی برای مدیریت وجود ندارد.`
+        : `افزودن «${connector.name}» هنوز پیاده‌سازی نشده است؛ این کتابخانه نمایشی MCP است و هیچ اتصالی ایجاد نمی‌شود.`,
+    );
   }
 
   function scrollToSection(id: string) {
@@ -231,6 +285,20 @@ export function ToolsPage() {
             })}
           </nav>
 
+          <nav className="tl-nav tl-nav-group" aria-label="اتصال‌ها و MCP">
+            <p className="tl-nav-label">اتصال‌ها</p>
+            <button
+              type="button"
+              className={cn("tl-nav-item", view === "connections" && "is-active")}
+              aria-pressed={view === "connections"}
+              onClick={openConnections}
+            >
+              <Blocks size={16} aria-hidden="true" />
+              <span>اتصال‌ها و MCP</span>
+              <span className="tl-nav-count">{MCP_CONNECTORS.length}</span>
+            </button>
+          </nav>
+
           <div className="tl-side-more">
             <button
               type="button"
@@ -245,6 +313,9 @@ export function ToolsPage() {
             </button>
             {moreOpen ? (
               <div id="tools-sidebar-more" className="tl-more-panel">
+                <button type="button" onClick={openConnections}>
+                  اتصال‌ها و MCP
+                </button>
                 <button type="button" onClick={() => scrollToSection("tools-templates")}>
                   قالب‌های آماده
                 </button>
@@ -266,7 +337,10 @@ export function ToolsPage() {
 
           <p className="tl-side-honesty">
             <LockKeyhole size={14} aria-hidden="true" />
-            <span>ابزارهای «به‌زودی» هنوز سرور یا مدل واقعی ندارند و فقط پیش‌نمایش رابط هستند.</span>
+            <span>
+              ابزارها و اتصال‌های «به‌زودی» هنوز سرور، مدل یا اتصال واقعی ندارند و فقط پیش‌نمایش
+              رابط هستند.
+            </span>
           </p>
         </aside>
 
@@ -345,6 +419,210 @@ export function ToolsPage() {
                   </button>
                 </div>
               </form>
+            </div>
+          ) : view === "connections" ? (
+            <div
+              className="tl-connections"
+              id="tools-connections"
+              role="region"
+              aria-label="اتصال‌ها و MCP"
+            >
+              <div className="tl-panel-head">
+                <div>
+                  <p className="tl-panel-eyebrow">کتابخانه اتصال‌ها</p>
+                  <h2 className="tl-panel-title">اتصال‌ها و MCP</h2>
+                  <p className="tl-panel-desc">
+                    سرویس‌های خارجی و سرورهای MCP که در آینده می‌توانند به ابزارهای کُدرا وصل شوند؛
+                    در حال حاضر فقط کتابخانه نمایشی هستند.
+                  </p>
+                </div>
+                <span className="tl-section-badge">پیش‌نمایش — بدون اتصال واقعی</span>
+              </div>
+
+              <div className="tl-honesty tl-mcp-banner">
+                <LockKeyhole size={18} aria-hidden="true" />
+                <div>
+                  <strong>هیچ اتصال واقعی برقرار نیست</strong>
+                  <p>
+                    این بخش فقط ساختار اتصال‌ها و MCPها را نمایش می‌دهد. هیچ حساب خارجی، OAuth،
+                    کلید API یا مجوزی ذخیره یا ارسال نمی‌شود؛ دکمه‌های «مدیریت» و «افزودن» فقط
+                    پیام شفاف نشان می‌دهند.
+                  </p>
+                </div>
+              </div>
+
+              <section className="tl-section" aria-labelledby="mcp-managed-heading">
+                <div className="tl-section-head">
+                  <div>
+                    <h2 className="tl-section-title" id="mcp-managed-heading">
+                      <PlugZap size={17} aria-hidden="true" />
+                      پیش‌نمایش اتصال‌های مدیریت‌شده
+                    </h2>
+                    <p className="tl-section-sub">
+                      سه سرویس پرکاربرد در نمای مرجع؛ هیچ‌کدام در کُدرا واقعاً متصل نیستند و فقط
+                      نمونه رابط‌اند.
+                    </p>
+                  </div>
+                  <span className="tl-count">{previewManagedConnectors.length} مورد پیش‌نمایش</span>
+                </div>
+
+                <div className="tl-mcp-managed-grid">
+                  {previewManagedConnectors.map((connector) => (
+                    <article key={connector.id} className="tl-mcp-managed-card">
+                      <div className="tl-mcp-card-head">
+                        <span
+                          className={cn(
+                            "tl-mcp-mark",
+                            `tone-${connectorTone(connector.id)}`,
+                          )}
+                          aria-hidden="true"
+                        >
+                          {connectorInitial(connector)}
+                        </span>
+                        <div className="tl-mcp-title-wrap">
+                          <div className="tl-mcp-name-row">
+                            <h3>{connector.name}</h3>
+                            <span className="tl-tag is-soon">پیش‌نمایش</span>
+                          </div>
+                          <span className="tl-mcp-en" dir="ltr">
+                            {connector.nameEn}
+                          </span>
+                        </div>
+                      </div>
+                      <p className="tl-mcp-desc">{connector.description}</p>
+                      <p className="tl-mcp-note">پیش‌نمایش رابط — اتصال واقعی برقرار نیست.</p>
+                      <button
+                        type="button"
+                        className="tl-mcp-manage-btn"
+                        onClick={() => previewMcpAction(connector, "manage")}
+                      >
+                        مدیریت (به‌زودی)
+                      </button>
+                    </article>
+                  ))}
+                </div>
+              </section>
+
+              <section
+                className="tl-section"
+                id="mcp-directory"
+                aria-labelledby="mcp-directory-heading"
+              >
+                <div className="tl-section-head">
+                  <div>
+                    <h2 className="tl-section-title" id="mcp-directory-heading">
+                      <Blocks size={17} aria-hidden="true" />
+                      همه MCPها
+                    </h2>
+                    <p className="tl-section-sub">
+                      فهرست {mcpDirectory.length} سرویس و سرور MCP؛ همه فعلاً «به‌زودی» هستند و
+                      فعال‌سازی هر مورد نیازمند پیاده‌سازی واقعی احراز هویت و API است.
+                    </p>
+                  </div>
+                  <div className="tl-search">
+                    <Search size={17} aria-hidden="true" />
+                    <input
+                      type="search"
+                      value={mcpQuery}
+                      onChange={(event) => setMcpQuery(event.target.value)}
+                      placeholder="جستجوی MCP..."
+                      aria-label="جستجوی MCP"
+                    />
+                    {mcpQuery ? (
+                      <button
+                        type="button"
+                        className="tl-search-clear"
+                        aria-label="پاک کردن جستجوی MCP"
+                        onClick={() => setMcpQuery("")}
+                      >
+                        <X size={14} aria-hidden="true" />
+                      </button>
+                    ) : null}
+                  </div>
+                </div>
+
+                <div className="tl-mcp-chips" role="group" aria-label="دسته‌بندی MCPها">
+                  {MCP_CATEGORIES.map((item) => {
+                    const active = mcpCategory === item.id;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        className={cn("tl-mcp-chip", active && "is-active")}
+                        aria-pressed={active}
+                        onClick={() => setMcpCategory(item.id)}
+                      >
+                        {item.label}
+                        <span>{mcpCounts[item.id]}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="tl-mcp-list-head">
+                  <span>
+                    {filteredMcp.length} از {mcpDirectory.length} سرور MCP
+                  </span>
+                  {mcpCategory !== "all" || mcpQuery.trim() ? (
+                    <button type="button" className="tl-mcp-clear" onClick={resetMcpFilters}>
+                      پاک کردن فیلترها
+                    </button>
+                  ) : null}
+                </div>
+
+                {filteredMcp.length === 0 ? (
+                  <div className="tl-empty">
+                    <Search size={22} aria-hidden="true" />
+                    <p>سرور MCPی با این فیلتر یا عبارت پیدا نشد.</p>
+                    <button type="button" onClick={resetMcpFilters}>
+                      پاک کردن فیلترها
+                    </button>
+                  </div>
+                ) : (
+                  <div className="tl-mcp-grid">
+                    {filteredMcp.map((connector) => (
+                      <article key={connector.id} className="tl-mcp-card">
+                        <div className="tl-mcp-card-head">
+                          <span
+                            className={cn(
+                              "tl-mcp-mark",
+                              `tone-${connectorTone(connector.id)}`,
+                            )}
+                            aria-hidden="true"
+                          >
+                            {connectorInitial(connector)}
+                          </span>
+                          <div className="tl-mcp-title-wrap">
+                            <div className="tl-mcp-name-row">
+                              <h3>{connector.name}</h3>
+                              {connector.popular ? (
+                                <span className="tl-mcp-popular">پیشنهاد محبوب</span>
+                              ) : null}
+                            </div>
+                            <span className="tl-mcp-en" dir="ltr">
+                              {connector.nameEn}
+                            </span>
+                          </div>
+                        </div>
+                        <p className="tl-mcp-desc">{connector.description}</p>
+                        <div className="tl-mcp-card-foot">
+                          <span className="tl-mcp-cat">{mcpCategoryLabel(connector.category)}</span>
+                          <span className="tl-tag is-soon">به‌زودی</span>
+                          <button
+                            type="button"
+                            className="tl-mcp-add-btn"
+                            aria-label={`افزودن ${connector.name} (به‌زودی)`}
+                            onClick={() => previewMcpAction(connector, "add")}
+                          >
+                            <Plus size={14} aria-hidden="true" />
+                            افزودن
+                          </button>
+                        </div>
+                      </article>
+                    ))}
+                  </div>
+                )}
+              </section>
             </div>
           ) : (
             <>
@@ -592,9 +870,10 @@ export function ToolsPage() {
                   <strong>درباره این پیش‌نمایش</strong>
                   <p>
                     این صفحه یک فضای کاری نمایشی است. تولید تصویر، حذف پس‌زمینه، بزرگ‌نمایی
-                    تصویر، دستیار هوشمند و خلاصه‌ساز متن هنوز به مدل یا سرور واقعی متصل نیستند و
-                    هیچ خروجی ساختگی نمایش داده نمی‌شود. ابزارهای دارای برچسب «آماده» فقط به
-                    صفحه محصول واقعی خود در کُدرا لینک می‌شوند.
+                    تصویر، دستیار هوشمند، خلاصه‌ساز متن و کتابخانه اتصال‌ها/MCP هنوز به مدل،
+                    سرور یا سرویس خارجی واقعی متصل نیستند و هیچ خروجی یا اتصال ساختگی انجام
+                    نمی‌شود. ابزارهای دارای برچسب «آماده» فقط به صفحه محصول واقعی خود در کُدرا
+                    لینک می‌شوند.
                   </p>
                 </div>
               </section>
