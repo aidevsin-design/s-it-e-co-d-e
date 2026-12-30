@@ -29,6 +29,7 @@ export type ToolCatalogItem = {
   icon: ToolIconKey;
   status: ToolStatus;
   href?: string;
+  ctaLabel?: string;
   modelLabel?: string;
   featured?: boolean;
 };
@@ -125,6 +126,17 @@ export const TOOLS: ReadonlyArray<ToolCatalogItem> = [
     icon: "automation",
     status: "ready",
     href: "/products?cat=automation",
+  },
+  {
+    id: "whois",
+    title: "Whois و اطلاعات دامنه",
+    description:
+      "مشاهده اطلاعات registrant، نام سرورها و مشخصات دامنه یا IP از myip.ms؛ اجرا و امضا سمت سرور.",
+    category: "site",
+    icon: "seo",
+    status: "ready",
+    href: "/tools#tools-whois",
+    ctaLabel: "باز کردن Whois",
   },
 ];
 

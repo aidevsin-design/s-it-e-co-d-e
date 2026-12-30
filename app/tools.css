@@ -735,6 +735,98 @@
   color: var(--s-brand-strong);
 }
 
+/* -------------------------------- Whois tool ------------------------------ */
+.tl-whois-form {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.tl-whois-input {
+  flex: 1 1 260px;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 13px;
+  border: 1px solid var(--s-border);
+  background: var(--s-surface);
+  color: var(--s-ink);
+  font: inherit;
+  font-size: 0.84rem;
+}
+.tl-whois-input::placeholder {
+  color: var(--s-faint);
+}
+.tl-whois-input:focus {
+  outline: none;
+  border-color: var(--s-brand);
+  box-shadow: var(--s-focus);
+}
+.tl-whois-input:disabled {
+  opacity: 0.7;
+}
+.tl-whois-submit {
+  min-height: 44px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 13px;
+  background: var(--s-brand);
+  color: var(--s-on-brand);
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 800;
+  cursor: pointer;
+  transition: background-color var(--s-dur) var(--s-ease);
+}
+.tl-whois-submit:hover:not(:disabled) {
+  background: var(--s-brand-strong);
+}
+.tl-whois-submit:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+.tl-whois-result {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border-radius: 16px;
+  background: var(--s-surface-2);
+  border: 1px solid var(--s-border);
+}
+.tl-whois-result-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 0.74rem;
+  font-weight: 800;
+  color: var(--s-ink-soft);
+}
+.tl-whois-pre {
+  margin: 0;
+  max-height: 420px;
+  overflow: auto;
+  padding: 14px;
+  border-radius: 12px;
+  background: var(--s-ink);
+  color: var(--s-surface);
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  line-height: 1.7;
+  white-space: pre-wrap;
+  word-break: break-word;
+  text-align: left;
+}
+.tl-whois-foot {
+  margin: 0;
+  font-size: 0.68rem;
+  color: var(--s-muted);
+  line-height: 1.8;
+}
+.tl-whois-error {
+  align-items: flex-start;
+}
+
 /* ------------------------------ Tool catalog ----------------------------- */
 .tl-grid {
   display: grid;
@@ -1424,6 +1516,12 @@
     width: 100%;
     justify-content: flex-start;
     border-radius: 13px;
+  }
+  .tl-whois-form {
+    flex-direction: column;
+  }
+  .tl-whois-submit {
+    width: 100%;
   }
   .tl-suggestions {
     flex-direction: column;

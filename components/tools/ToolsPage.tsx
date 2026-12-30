@@ -44,6 +44,11 @@ import {
   type ToolIconKey,
 } from "@/lib/tools/catalog";
 import {
+  countUserFeaturesBySource,
+  USER_FEATURES,
+  type UserFeatureSource,
+} from "@/lib/tools/user-features";
+import {
   MCP_CATEGORIES,
   MCP_CONNECTORS,
   countMcpByCategory,
@@ -68,6 +73,14 @@ function connectorTone(id: string): number {
     hash = (hash * 31 + id.charCodeAt(index)) % 6;
   }
   return Math.abs(hash);
+}
+
+function prettyJson(value: unknown): string {
+  try {
+    return JSON.stringify(value, null, 2);
+  } catch {
+    return String(value);
+  }
 }
 
 const TOOL_ICONS: Record<ToolIconKey, typeof Sparkles> = {
@@ -111,6 +124,11 @@ export function ToolsPage() {
   const [moreOpen, setMoreOpen] = useState(false);
   const [draft, setDraft] = useState("");
   const [notice, setNotice] = useState<string | null>(null);
+  const [whoisTarget, setWhoisTarget] = useState("");
+  const [whoisStatus, setWhoisStatus] = useState<"idle" | "loading" | "success" | "error">("idle");
+  const [whoisData, setWhoisData] = useState<unknown>(null);
+  const [whoisMeta, setWhoisMeta] = useState<{ cached: boolean; fetchedAt: string } | null>(null);
+  const [whoisError, setWhoisError] = useState<string | null>(null);
 
   const counts = useMemo(() => countToolsByCategory(TOOLS), []);
   const filteredTools = useMemo(
@@ -128,6 +146,9 @@ export function ToolsPage() {
     () => filterMcpConnectors(mcpDirectory, { category: mcpCategory, query: mcpQuery }),
     [mcpDirectory, mcpCategory, mcpQuery],
   );
+  const whoisText = whoisData === null ? "" : prettyJson(whoisData);
+  const whoisDisplay =
+    whoisText.length > 12000 ? `${whoisText.slice(0, 12000)}\n\n... (خروجی بریده شد)` : whoisText;
 
   const activeCategory =
     TOOL_CATEGORIES.find((item) => item.id === category) ?? TOOL_CATEGORIES[0];
@@ -195,6 +216,57 @@ export function ToolsPage() {
   function handleComposerSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setNotice("دستیار هوشمند هنوز به مدل هوش مصنوعی متصل نیست؛ این بخش فقط پیش‌نمایش رابط است.");
+  }
+
+  async function runWhois(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const target = whoisTarget.trim();
+    if (!target) {
+      setWhoisStatus("error");
+      setWhoisError("لطفاً یک دامنه یا IP وارد کنید.");
+      return;
+    }
+
+    setWhoisStatus("loading");
+    setWhoisError(null);
+    setWhoisData(null);
+    setWhoisMeta(null);
+
+    try {
+      const response = await fetch(
+        `/api/integrations/myip-ms/whois?target=${encodeURIComponent(target)}`,
+        { cache: "no-store" },
+      );
+      const payload = (await response.json()) as {
+        ok?: boolean;
+        data?: unknown;
+        cached?: boolean;
+        fetchedAt?: string;
+        error?: string;
+      };
+
+      if (!response.ok || !payload.ok) {
+        setWhoisStatus("error");
+        setWhoisError(payload.error ?? "دریافت Whois ممکن نشد.");
+        return;
+      }
+
+      setWhoisData(payload.data ?? null);
+      setWhoisMeta({
+        cached: Boolean(payload.cached),
+        fetchedAt: payload.fetchedAt ?? new Date().toISOString(),
+      });
+      setWhoisStatus("success");
+    } catch {
+      setWhoisStatus("error");
+      setWhoisError("اتصال به سرویس Whois برقرار نشد.");
+    }
+  }
+
+  function handleUserFeatureClick(feature: typeof USER_FEATURES[number]) {
+    setNotice(
+      `«${feature.title}» یک ویژگی ارسالشده از طرف کاربر است؛ کدرا هنوز آن را پیاده‌سازی نکرده است و هیچ اتصال یا درخواست شبکه‌ای انجام نمی‌شود.`,
+    );
   }
 
   return (
@@ -318,6 +390,12 @@ export function ToolsPage() {
                 </button>
                 <button type="button" onClick={() => scrollToSection("tools-templates")}>
                   قالب‌های آماده
+                </button>
+                <button type="button" onClick={() => scrollToSection("tools-whois")}>
+                  Whois
+                </button>
+                <button type="button" onClick={() => scrollToSection("tools-user-features")}>
+                  ویژگی‌های ارسال‌شده
                 </button>
                 <button type="button" onClick={() => scrollToSection("tools-catalog")}>
                   کاتالوگ ابزارها
@@ -790,6 +868,74 @@ export function ToolsPage() {
                 </div>
               </section>
 
+              <section className="tl-section" id="tools-whois" aria-labelledby="tools-whois-heading">
+                <div className="tl-section-head">
+                  <div>
+                    <h2 className="tl-section-title" id="tools-whois-heading">
+                      <ScanSearch size={17} aria-hidden="true" />
+                      Whois و اطلاعات دامنه
+                    </h2>
+                    <p className="tl-section-sub">
+                      با یک دامنه یا IP، خروجی WHOIS را از myip.ms سمت سرور دریافت کنید. کلید API و
+                      امضا در مرورگر ارسال یا ذخیره نمی‌شوند.
+                    </p>
+                  </div>
+                  <span className="tl-section-badge">امضا و توکن سمت سرور</span>
+                </div>
+
+                <form className="tl-whois-form" onSubmit={runWhois}>
+                  <label htmlFor="whois-target" className="sr-only">
+                    دامنه یا IP
+                  </label>
+                  <input
+                    id="whois-target"
+                    className="tl-whois-input"
+                    value={whoisTarget}
+                    onChange={(event) => setWhoisTarget(event.target.value)}
+                    placeholder="example.com یا 8.8.8.8"
+                    dir="ltr"
+                    autoComplete="off"
+                    spellCheck={false}
+                    disabled={whoisStatus === "loading"}
+                  />
+                  <button
+                    type="submit"
+                    className="tl-whois-submit"
+                    disabled={whoisStatus === "loading"}
+                  >
+                    {whoisStatus === "loading" ? "در حال دریافت..." : "دریافت Whois"}
+                  </button>
+                </form>
+
+                {whoisStatus === "error" ? (
+                  <div className="tl-honesty tl-whois-error" role="alert">
+                    <LockKeyhole size={18} aria-hidden="true" />
+                    <p>{whoisError}</p>
+                  </div>
+                ) : null}
+
+                {whoisStatus === "success" && whoisData !== null ? (
+                  <div className="tl-whois-result">
+                    <div className="tl-whois-result-head">
+                      <span>خروجی Whois</span>
+                      {whoisMeta?.cached ? (
+                        <span className="tl-tag is-ready">از کش</span>
+                      ) : (
+                        <span className="tl-tag is-ready">تازه</span>
+                      )}
+                    </div>
+                    <pre className="tl-whois-pre" dir="ltr">
+                      {whoisDisplay}
+                    </pre>
+                    <p className="tl-whois-foot">
+                      {whoisMeta?.cached
+                        ? `نتیجه برای یک دقیقه کش شده بود (زمان دریافت: ${new Date(whoisMeta.fetchedAt).toLocaleString("fa-IR")}).`
+                        : "دریافت از myip.ms؛ محدودیت نرخ و کش روی سرور اعمال می‌شود."}
+                    </p>
+                  </div>
+                ) : null}
+              </section>
+
               <section className="tl-section" id="tools-catalog" aria-labelledby="tools-catalog-heading">
                 <div className="tl-section-head">
                   <div>
@@ -835,7 +981,8 @@ export function ToolsPage() {
                           <strong className="tl-card-title">{tool.title}</strong>
                           <span className="tl-card-desc">{tool.description}</span>
                           <span className="tl-card-action">
-                            {tool.status === "ready" ? "مشاهده محصول" : "به‌زودی"}
+                            {tool.ctaLabel ??
+                              (tool.status === "ready" ? "مشاهده محصول" : "به‌زودی")}
                             <ArrowLeft size={14} className="s-flip-rtl" aria-hidden="true" />
                           </span>
                         </>
@@ -864,6 +1011,65 @@ export function ToolsPage() {
                 </div>
               </section>
 
+              <section className="tl-section" id="tools-user-features" aria-labelledby="tools-user-features-heading">
+                <div className="tl-section-head">
+                  <div>
+                    <h2 className="tl-section-title" id="tools-user-features-heading">
+                      <PlugZap size={17} aria-hidden="true" />
+                      ویژگی‌های ارسال‌شده توسط کاربر
+                    </h2>
+                    <p className="tl-section-sub">
+                      ویژگی‌ها و entegrationen ارسال‌شده توسط شما؛ کدرا هنوز آن‌ها را
+                      پیاده‌سازی نکرده است و هیچ کدام محصول یا ابزار واقعی کدرا نیستند. همه
+                      به صورت پیش‌نویس «به‌زودی» هستند و هیچ درخواست شبکه‌ای ارسال نمی‌شود.
+                    </p>
+                  </div>
+                  <span className="tl-count">
+                    {USER_FEATURES.length} ویژگی ارسال‌شده
+                  </span>
+                </div>
+
+                <div className="tl-honesty tl-mcp-banner">
+                  <LockKeyhole size={18} aria-hidden="true" />
+                  <div>
+                    <strong>پیش‌نمایش کاربر — بدون اجرا</strong>
+                    <p>
+                      فهرست زیر ویژگی‌هایی است که شما ارسال کردید (شامل مهارت‌های کلود کد و
+                      ادغام‌های Auth0). کدرا هیچ کدام را پیاده‌سازی نکرده است، هیچ کلید API
+                      یا توکنی ذخیره نمی‌کند و کلیک بر روی هر کارت فقط پیام شفاف نشان می‌دهد.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="tl-grid">
+                  {USER_FEATURES.map((feature) => {
+                    const sourceLabel =
+                      feature.source === "auth0" ? "Auth0" : "کلود کد";
+                    return (
+                      <button
+                        key={feature.id}
+                        type="button"
+                        className="tl-card is-soon"
+                        onClick={() => handleUserFeatureClick(feature)}
+                      >
+                        <span className="tl-card-top">
+                          <span className="tl-card-icon" aria-hidden="true">
+                            <PlugZap size={19} />
+                          </span>
+                          <span className="tl-tag is-soon">به‌زودی</span>
+                        </span>
+                        <strong className="tl-card-title">{feature.title}</strong>
+                        <span className="tl-card-desc">{feature.description}</span>
+                        <span className="tl-card-action">
+                          {sourceLabel}
+                          <ArrowLeft size={14} className="s-flip-rtl" aria-hidden="true" />
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </section>
+
               <section className="tl-honesty" id="tools-honesty" aria-label="درباره این پیش‌نمایش">
                 <LockKeyhole size={18} aria-hidden="true" />
                 <div>
@@ -872,8 +1078,9 @@ export function ToolsPage() {
                     این صفحه یک فضای کاری نمایشی است. تولید تصویر، حذف پس‌زمینه، بزرگ‌نمایی
                     تصویر، دستیار هوشمند، خلاصه‌ساز متن و کتابخانه اتصال‌ها/MCP هنوز به مدل،
                     سرور یا سرویس خارجی واقعی متصل نیستند و هیچ خروجی یا اتصال ساختگی انجام
-                    نمی‌شود. ابزارهای دارای برچسب «آماده» فقط به صفحه محصول واقعی خود در کُدرا
-                    لینک می‌شوند.
+                    نمی‌شود. ابزار Whois سمت سرور با کلید myip.ms کار می‌کند؛ اگر پیکربندی نشده باشد
+                    خطای صریح نشان می‌دهد و هیچ خروجی ساختگی برنمی‌گرداند. ابزارهای دارای برچسب
+                    «آماده» فقط به صفحه محصول یا یک صفحه ابزار واقعی کُدرا لینک می‌شوند.
                   </p>
                 </div>
               </section>
