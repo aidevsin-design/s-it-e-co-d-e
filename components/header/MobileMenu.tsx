@@ -16,7 +16,10 @@ export function MobileMenu() {
     t,
     user,
     theme,
+    font,
+    fonts,
     setLang,
+    setFont,
     toggleTheme,
     setCurrency,
     currency,
@@ -165,6 +168,27 @@ export function MobileMenu() {
               </button>
             </div>
           )}
+
+          <div className="s-mobile-pref-row">
+            <span className="s-mobile-pref-label">{t("mobile.font")}</span>
+            <select
+              className="s-select"
+              value={font.id}
+              onChange={(e) => setFont(e.target.value)}
+              aria-label={t("header.font")}
+              style={{ fontFamily: font.family || undefined }}
+            >
+              {fonts.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {lang === "fa" ? item.label : item.labelEn}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <Link href="/typography" className="s-btn s-btn--ghost s-btn--sm" onClick={closeMobileMenu}>
+            {t("footer.linkFonts")}
+          </Link>
 
           {config.elements.currencySwitcher && currencies.length > 1 && (
             <div className="s-mobile-pref-row">

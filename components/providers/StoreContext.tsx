@@ -5,6 +5,7 @@ import type { Translator } from "@/lib/i18n";
 import type { AppNotification, User } from "@/lib/mock-data";
 import type { CategoryInfo, Product } from "@/lib/products";
 import type { CurrencyConfig, Direction, HeaderConfig, Lang, ThemeMode } from "@/lib/types";
+import type { SiteFont } from "@/lib/fonts";
 
 export type AuthMode = "login" | "signup";
 export type ToastTone = "success" | "info" | "error";
@@ -32,6 +33,8 @@ export type StoreContextValue = {
   theme: ThemeMode;
   lang: Lang;
   dir: Direction;
+  font: SiteFont;
+  fonts: SiteFont[];
   currency: CurrencyConfig;
   currencies: CurrencyConfig[];
   cart: CartLine[];
@@ -61,6 +64,7 @@ export type StoreContextValue = {
   toggleTheme: () => void;
   setLang: (lang: Lang) => void;
   setCurrency: (code: string) => void;
+  setFont: (fontId: string) => void;
 
   /* حساب کاربری */
   /** فقط در پیش‌نمایش پنل ادمین برای انتخاب نقش نمایشی استفاده می‌شود. */

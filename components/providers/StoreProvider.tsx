@@ -7,6 +7,7 @@ import { MOCK_USERS, notificationsForUser, userForKey, type User } from "@/lib/m
 import { SEED_CATEGORIES, SEED_PRODUCTS } from "@/lib/seed-data";
 import { formatPrice as formatProductPrice, getCurrency, type CategoryInfo, type Product } from "@/lib/products";
 import { buildThemeCss } from "@/lib/theme";
+import { DEFAULT_FONT_ID, FONT_ROLE_VARS, MIX_FONT_ID, SITE_FONTS, findFont } from "@/lib/fonts";
 import type { HeaderConfig, Lang, PreviewUserKey, ThemeMode } from "@/lib/types";
 import { pick } from "@/lib/utils";
 import { GlobalOverlays } from "@/components/overlays/GlobalOverlays";
@@ -39,6 +40,7 @@ const STORAGE = {
   theme: "kodra:theme",
   lang: "kodra:lang",
   currency: "kodra:currency",
+  font: "kodra:font",
   cart: "kodra:cart:v1",
   wishlist: "kodra:wishlist:v1",
   readPrefix: "kodra:notifications-read:",
@@ -87,6 +89,7 @@ export function StoreProvider({
   const [themeState, setThemeState] = useState<ThemeMode>(() => resolveInitialTheme(initialConfig, previewState));
   const [langState, setLangState] = useState<Lang>(() => previewState?.lang ?? initialConfig.behavior.defaultLanguage);
   const [currencyState, setCurrencyState] = useState<string>(initialConfig.behavior.defaultCurrency);
+  const [fontIdState, setFontIdState] = useState<string>(DEFAULT_FONT_ID);
   const [userState, setUserState] = useState<User | null>(() => (previewState ? userForKey(previewState.userKey) : initialUser));
 
   /* overrides محلی داخل iframe پیش‌نمایش (بدون ذخیره‌سازی) */
@@ -124,6 +127,7 @@ export function StoreProvider({
   const theme: ThemeMode = previewState ? (previewTheme ?? previewState.theme) : themeState;
   const lang: Lang = previewState ? (previewLang ?? previewState.lang) : langState;
   const dir = lang === "fa" ? "rtl" : "ltr";
+  const font = useMemo(() => findFont(fontIdState), [fontIdState]);
   const user: User | null = previewState
     ? (previewUserOverride ? previewUserOverride.value : userForKey(previewState.userKey))
     : userState;
@@ -169,6 +173,10 @@ export function StoreProvider({
       const storedCurrency = window.localStorage.getItem(STORAGE.currency);
       if (storedCurrency && initialConfig.currencies.some((c) => c.code === storedCurrency && c.enabled)) {
         setCurrencyState(storedCurrency);
+      }
+      const storedFont = window.localStorage.getItem(STORAGE.font);
+      if (storedFont && SITE_FONTS.some((fontItem) => fontItem.id === storedFont)) {
+        setFontIdState(storedFont);
       }
       const rawCart = window.localStorage.getItem(STORAGE.cart);
       if (rawCart) {
@@ -237,6 +245,15 @@ export function StoreProvider({
   useEffect(() => {
     if (!hydrated || isPreview) return;
     try {
+      window.localStorage.setItem(STORAGE.font, font.id);
+    } catch {
+      /* ignore */
+    }
+  }, [font.id, hydrated, isPreview]);
+
+  useEffect(() => {
+    if (!hydrated || isPreview) return;
+    try {
       window.localStorage.setItem(STORAGE.cart, JSON.stringify(cart));
     } catch {
       /* ignore */
@@ -285,6 +302,17 @@ export function StoreProvider({
     root.lang = lang;
     root.dir = lang === "fa" ? "rtl" : "ltr";
   }, [lang]);
+
+  // فونت سایت: در حالت ترکیبی، متغیرهای نقش‌ها از app/typography.css می‌آیند.
+  useEffect(() => {
+    const root = document.documentElement;
+    root.dataset.font = font.id;
+    if (font.id === MIX_FONT_ID || !font.family) {
+      for (const varName of FONT_ROLE_VARS) root.style.removeProperty(varName);
+      return;
+    }
+    for (const varName of FONT_ROLE_VARS) root.style.setProperty(varName, font.family);
+  }, [font]);
 
   const modalOpen =
     authMode !== null || cartOpen || wishlistOpen || Boolean(productId) || logoutOpen || mobileMenuOpen || mobileSearchOpen;
@@ -357,6 +385,10 @@ export function StoreProvider({
 
   const setCurrency = useCallback((code: string) => {
     setCurrencyState(code);
+  }, []);
+
+  const setFont = useCallback((fontId: string) => {
+    setFontIdState(findFont(fontId).id);
   }, []);
 
   /* ------------------------------- overlays ------------------------------- */
@@ -643,6 +675,8 @@ export function StoreProvider({
     theme,
     lang,
     dir,
+    font,
+    fonts: SITE_FONTS,
     currency,
     currencies,
     cart,
@@ -666,6 +700,7 @@ export function StoreProvider({
     toggleTheme,
     setLang,
     setCurrency,
+    setFont,
     loginAs,
     loginWithUser,
     logout,

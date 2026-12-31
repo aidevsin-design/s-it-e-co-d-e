@@ -1,0 +1,338 @@
+/* ==========================================================================
+   Kodra typography — نقش‌های فونت برای همهٔ خانواده‌های public/fonts
+   پیش‌فرض (data-font="mix"): هر بخش سایت با فونت اختصاصی خودش.
+   با انتخاب یک فونت در FontSwitcher، StoreProvider همهٔ این متغیرها را روی
+   همان فونت تنظیم می‌کند تا کل سایت یکدست شود.
+   ========================================================================== */
+
+:root {
+  --font-sans: "Shabnam", "Vazirmatn Variable", "Vazirmatn", Tahoma, sans-serif;
+  --font-display: "IRAN", "Shabnam", Tahoma, sans-serif;
+  --font-display-rounded: "IRAN Rounded", "IRAN", Tahoma, sans-serif;
+  --font-accent: "IRAN Kharazmi", "IRAN", Tahoma, sans-serif;
+  --font-brand: "IRAN Marker", "IRAN", Tahoma, sans-serif;
+  --font-nav: "IRANSans", "Shabnam", Tahoma, sans-serif;
+  --font-ui: "Samim", "Shabnam", Tahoma, sans-serif;
+  --font-editorial: "Parastoo", "Shabnam", Tahoma, sans-serif;
+  --font-numeric: "Tanha", "IRAN FaNum", Tahoma, sans-serif;
+  --font-label: "Yekan", "IRANSans", Tahoma, sans-serif;
+  --font-input: "Vazir", "Shabnam", Tahoma, sans-serif;
+  --font-core: "Vazirmatn", "Vazirmatn Variable", Tahoma, sans-serif;
+  --font-digits: "Shabnam FD", "Shabnam", Tahoma, sans-serif;
+  --font-digits-strong: "IRAN FaNum", "IRAN", Tahoma, sans-serif;
+  --font-digits-ui: "Samim FD", "Samim", Tahoma, sans-serif;
+  --font-digits-input: "Vazir FD", "Vazir", Tahoma, sans-serif;
+}
+
+/* ---------------------------- برند و هدر -------------------------------- */
+.s-logo-name {
+  font-family: var(--font-brand);
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.s-logo-tagline {
+  font-family: var(--font-label);
+}
+.s-desktop-nav,
+.s-nav-link,
+.s-mega,
+.s-mega-col-title,
+.s-mega-link,
+.s-mega-footer,
+.s-mobile-nav,
+.s-mobile-nav-link,
+.s-mobile-nav-toggle,
+.s-mobile-subnav,
+.s-mobile-section-title,
+.s-mobile-quick-actions {
+  font-family: var(--font-nav);
+}
+.s-search-trigger-text,
+.s-trust-item,
+.s-hero-trust-item span {
+  font-family: var(--font-input);
+}
+.s-btn,
+.s-login-btn,
+.s-signup-btn,
+.s-segmented-btn,
+.s-faq-q,
+.s-font-option,
+.s-font-more {
+  font-family: var(--font-ui);
+}
+
+/* ------------------------- تیترها و متن‌های ادیتوریال --------------------- */
+.s-hero-title {
+  font-family: var(--font-display-rounded);
+}
+.s-section-title,
+.s-seller-title,
+.s-catalog-title,
+.s-pdp-title,
+.s-pdp-panel-title,
+.s-pmodal-label,
+.s-pmodal-title,
+.s-drawer-title,
+.s-auth-title,
+.s-confirm-title,
+.ty-title {
+  font-family: var(--font-display);
+}
+.s-eyebrow,
+.s-hero-eyebrow {
+  font-family: var(--font-accent);
+}
+.s-cat-name,
+.s-product-name,
+.s-product-name-link {
+  font-family: var(--font-editorial);
+}
+.s-hero-lead,
+.s-section-lead,
+.s-product-desc,
+.s-cat-desc,
+.s-faq-a,
+.s-seller-text {
+  font-family: var(--font-core);
+}
+
+/* ------------------------------ اعداد و قیمت ---------------------------- */
+.s-product-price,
+.s-product-compare {
+  font-family: var(--font-numeric);
+}
+.s-product-rating,
+.s-float-meta {
+  font-family: var(--font-digits-ui);
+}
+.s-hero-trust-item strong,
+.s-mock-stat-value {
+  font-family: var(--font-digits);
+}
+.s-seller-panel-value {
+  font-family: var(--font-digits-strong);
+}
+.s-product-compare,
+.s-product-unit {
+  font-family: var(--font-digits-input);
+}
+
+/* ------------------------------ برچسب‌ها -------------------------------- */
+.s-badge,
+.s-product-cat,
+.s-float-title,
+.s-product-meta-pill,
+.s-nav-link-badge {
+  font-family: var(--font-label);
+}
+
+/* -------------------------------- فرم‌ها --------------------------------- */
+input,
+textarea,
+select {
+  font-family: var(--font-input);
+}
+
+/* -------------------------------- فوتر ---------------------------------- */
+.s-footer,
+.s-footer-col-title,
+.s-footer-links {
+  font-family: var(--font-sans);
+}
+.s-footer-links a {
+  font-family: var(--font-nav);
+}
+
+/* ==========================================================================
+   Font switcher (header popover)
+   ========================================================================== */
+.s-font-switch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+.s-font-popover {
+  position: absolute;
+  top: calc(100% + 10px);
+  inset-inline-end: 0;
+  z-index: 120;
+  width: min(304px, calc(100vw - 24px));
+  padding: 10px;
+  border: 1px solid var(--s-border);
+  border-radius: 16px;
+  background: var(--s-surface);
+  box-shadow: var(--s-shadow-lg);
+}
+.s-font-popover-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 4px 8px 8px;
+  font-size: 0.8rem;
+  color: var(--s-muted);
+}
+.s-font-popover-head strong {
+  font-family: var(--font-ui);
+  font-size: 0.84rem;
+  color: var(--s-ink);
+}
+.s-font-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: min(58vh, 380px);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.s-font-option {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  font-size: 0.95rem;
+  line-height: 1.6;
+  color: var(--s-ink);
+  text-align: start;
+  transition: background-color var(--s-dur) var(--s-ease), color var(--s-dur) var(--s-ease);
+}
+.s-font-option:hover {
+  background: var(--s-surface-2);
+}
+.s-font-option.is-active {
+  background: var(--s-brand-soft);
+  color: var(--s-brand-strong);
+}
+.s-font-option svg {
+  flex: 0 0 auto;
+}
+.s-font-more {
+  display: block;
+  margin-top: 8px;
+  padding: 10px 12px 4px;
+  border-top: 1px solid var(--s-border);
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--s-brand-strong);
+}
+
+/* ==========================================================================
+   Typography showcase page (/typography)
+   ========================================================================== */
+.ty-main {
+  padding-bottom: 64px;
+}
+.ty-hero {
+  padding: 48px 0 12px;
+}
+.ty-title {
+  font-size: clamp(1.8rem, 4vw, 2.8rem);
+  line-height: 1.35;
+  margin: 10px 0 12px;
+  color: var(--s-ink);
+}
+.ty-lead {
+  max-width: 780px;
+  margin: 0 0 22px;
+  color: var(--s-ink-soft);
+  line-height: 2;
+}
+.ty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.ty-active-card {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: 20px;
+  padding: 20px;
+  text-align: start;
+  border: 1.5px solid var(--s-border);
+  border-radius: 20px;
+  background: var(--s-surface);
+  box-shadow: var(--s-shadow-sm);
+}
+.ty-active-card.is-active {
+  border-color: var(--s-brand);
+  box-shadow: var(--s-shadow);
+}
+.ty-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.ty-card-head strong {
+  display: block;
+  font-family: var(--font-display);
+  font-size: 1.05rem;
+  color: var(--s-ink);
+}
+.ty-card-head small {
+  display: block;
+  margin-top: 2px;
+  font-size: 0.78rem;
+  color: var(--s-muted);
+}
+.ty-active-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: 0 0 auto;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: var(--s-brand-soft);
+  color: var(--s-brand-strong);
+  font-size: 0.72rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.ty-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+  gap: 16px;
+}
+.ty-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 20px;
+  border: 1px solid var(--s-border);
+  border-radius: 20px;
+  background: var(--s-surface);
+  box-shadow: var(--s-shadow-sm);
+}
+.ty-card.is-active {
+  border-color: var(--s-brand);
+}
+.ty-sample {
+  margin: 0;
+  font-size: 1.15rem;
+  line-height: 1.9;
+  color: var(--s-ink);
+}
+.ty-sample--soft {
+  font-size: 0.9rem;
+  line-height: 1.9;
+  color: var(--s-ink-soft);
+}
+.ty-sample--mix {
+  font-size: 1rem;
+}
+.ty-card-foot {
+  margin-top: auto;
+  padding-top: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}

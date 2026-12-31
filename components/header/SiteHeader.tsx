@@ -15,12 +15,12 @@ import {
 import { useStore } from "@/components/providers/StoreContext";
 import { Icon } from "@/lib/icons";
 import { cn, pick } from "@/lib/utils";
-import { TopBar } from "./TopBar";
 import { DesktopNav } from "./DesktopNav";
 import { SearchOverlay } from "./SearchOverlay";
 import { NotificationsPanel } from "./NotificationsPanel";
 import { ProfileMenu } from "./ProfileMenu";
 import { MobileMenu } from "./MobileMenu";
+import { FontSwitcher } from "@/components/typography/FontSwitcher";
 
 export function SiteHeader() {
   const {
@@ -55,7 +55,6 @@ export function SiteHeader() {
   const headerRef = useRef<HTMLElement>(null);
 
   const { elements, behavior, general } = config;
-  const showTopBar = config.topBar.visible && config.topBar.links.length + (config.topBar.phone.visible ? 1 : 0) >= 0;
 
   useEffect(() => {
     if (!behavior.sticky) return;
@@ -113,8 +112,6 @@ export function SiteHeader() {
       <a className="s-skip-link" href="#main-content">
         {t("header.skip")}
       </a>
-
-      {showTopBar && <TopBar config={config.topBar} lang={lang} />}
 
       <header
         ref={headerRef}
@@ -187,6 +184,8 @@ export function SiteHeader() {
 
             {/* Actions */}
             <div className="s-header-actions">
+              <FontSwitcher className="s-desktop-only" />
+
               {elements.languageSwitcher && (
                 <button
                   type="button"

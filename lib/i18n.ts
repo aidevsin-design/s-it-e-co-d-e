@@ -26,6 +26,7 @@ export const fa = {
   "header.night": "شب",
   "header.language": "انتخاب زبان",
   "header.currency": "انتخاب واحد پول",
+  "header.font": "انتخاب فونت سایت",
   "header.nav": "منوی اصلی",
   "header.megaMore": "مشاهده همه",
   "header.megaAll": "مشاهده همه {label}",
@@ -45,6 +46,7 @@ export const fa = {
   "mobile.preferences": "زبان و واحد پول",
   "mobile.display": "حالت نمایش",
   "mobile.theme": "پوسته",
+  "mobile.font": "فونت",
   "mobile.account": "حساب کاربری",
   "mobile.viewStore": "مشاهده فروشگاه",
   "mobile.guestTitle": "به کدرا خوش آمدید",
@@ -513,6 +515,7 @@ export const fa = {
   "footer.linkWp": "قالب و افزونه وردپرس",
   "footer.linkAi": "API و هوش مصنوعی",
   "footer.linkAutomation": "اتوماسیون",
+  "footer.linkFonts": "فونت‌های سایت",
   "footer.linkSupport": "پشتیبانی",
   "footer.linkTracking": "پیگیری سفارش",
   "footer.linkFaq": "سوالات متداول",
@@ -525,6 +528,16 @@ export const fa = {
   "footer.linkOrders": "سفارش‌های من",
   "footer.linkCareers": "فرصت‌های شغلی",
   "footer.linkContact": "تماس با ما",
+
+  /* ------------------------------ تایپوگرافی ----------------------------- */
+  "typography.eyebrow": "تایپوگرافی کدرا",
+  "typography.title": "همهٔ فونت‌های سایت",
+  "typography.lead": "۱۶ خانوادهٔ فونت از پوشهٔ public/fonts ثبت شده‌اند. پیش‌فرض سایت از ترکیب نقش‌محور همهٔ آن‌ها استفاده می‌کند؛ با انتخاب هر فونت، همان فونت روی کل سایت اعمال می‌شود.",
+  "typography.apply": "اعمال روی سایت",
+  "typography.active": "فونت فعال سایت",
+  "typography.reset": "بازگشت به ترکیب همهٔ فونت‌ها",
+  "typography.sample": "کدرا؛ بازار اسکریپت، ربات و API — ۱۲۳۴۵۶۷۸۹۰ Kodra 2026",
+  "typography.back": "بازگشت به فروشگاه",
 } as const;
 
 export type MessageKey = keyof typeof fa;
@@ -549,6 +562,7 @@ export const en: Record<MessageKey, string> = {
   "header.night": "Dark",
   "header.language": "Choose language",
   "header.currency": "Choose currency",
+  "header.font": "Choose site font",
   "header.nav": "Main navigation",
   "header.megaMore": "View all",
   "header.megaAll": "View all {label}",
@@ -567,6 +581,7 @@ export const en: Record<MessageKey, string> = {
   "mobile.preferences": "Language & currency",
   "mobile.display": "Appearance",
   "mobile.theme": "Theme",
+  "mobile.font": "Font",
   "mobile.account": "Account",
   "mobile.viewStore": "Browse store",
   "mobile.guestTitle": "Welcome to Kodra",
@@ -1023,6 +1038,7 @@ export const en: Record<MessageKey, string> = {
   "footer.linkWp": "WordPress themes & plugins",
   "footer.linkAi": "APIs & AI",
   "footer.linkAutomation": "Automation",
+  "footer.linkFonts": "Site fonts",
   "footer.linkSupport": "Support",
   "footer.linkTracking": "Order tracking",
   "footer.linkFaq": "FAQ",
@@ -1035,6 +1051,15 @@ export const en: Record<MessageKey, string> = {
   "footer.linkOrders": "My orders",
   "footer.linkCareers": "Careers",
   "footer.linkContact": "Contact",
+
+  "typography.eyebrow": "Kodra typography",
+  "typography.title": "All site fonts",
+  "typography.lead": "16 font families are registered from public/fonts. The default mixes them by role; picking any font applies it across the whole site.",
+  "typography.apply": "Apply site-wide",
+  "typography.active": "Active site font",
+  "typography.reset": "Back to mixed fonts",
+  "typography.sample": "Kodra — scripts, bots & APIs — ۱۲۳۴۵۶۷۸۹۰ Kodra 2026",
+  "typography.back": "Back to store",
 };
 
 export const MESSAGES: Record<Lang, Record<MessageKey, string>> = { fa, en };

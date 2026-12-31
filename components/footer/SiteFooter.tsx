@@ -63,6 +63,7 @@ export function SiteFooter() {
               <li><Link href="/categories/wordpress">{t("footer.linkWp")}</Link></li>
               <li><Link href="/products?q=ai">{t("footer.linkAi")}</Link></li>
               <li><Link href="/categories/automation">{t("footer.linkAutomation")}</Link></li>
+              <li><Link href="/typography">{t("footer.linkFonts")}</Link></li>
             </ul>
           </div>
 
