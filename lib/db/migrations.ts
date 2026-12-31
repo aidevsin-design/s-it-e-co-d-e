@@ -249,4 +249,31 @@ export const MIGRATIONS: Migration[] = [
         ON deliverables (order_id, product_id, type);
     `,
   },
+  {
+    id: "0006_seller_applications",
+    sql: /* sql */ `
+      CREATE TABLE IF NOT EXISTS seller_applications (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        store_name TEXT NOT NULL,
+        description TEXT NOT NULL,
+        website TEXT,
+        phone TEXT,
+        status TEXT NOT NULL DEFAULT 'pending'
+          CHECK (status IN ('pending', 'approved', 'rejected')),
+        review_note TEXT,
+        reviewed_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+        reviewed_at TIMESTAMPTZ,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS seller_applications_user_id_idx ON seller_applications (user_id);
+      CREATE INDEX IF NOT EXISTS seller_applications_status_idx ON seller_applications (status);
+      CREATE INDEX IF NOT EXISTS seller_applications_created_at_idx ON seller_applications (created_at DESC);
+      -- هر کاربر در هر لحظه فقط یک درخواست در انتظار بررسی می‌تواند داشته باشد.
+      CREATE UNIQUE INDEX IF NOT EXISTS seller_applications_pending_user_uq
+        ON seller_applications (user_id)
+        WHERE status = 'pending';
+    `,
+  },
 ];

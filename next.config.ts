@@ -27,9 +27,7 @@ const nextConfig: NextConfig = {
       { source: "/bots", destination: "/categories/bots", permanent: false },
       { source: "/wordpress", destination: "/categories/wordpress", permanent: false },
       { source: "/automation", destination: "/categories/automation", permanent: false },
-      { source: "/sellers", destination: "/products", permanent: false },
-      { source: "/seller", destination: "/login?mode=signup", permanent: false },
-      { source: "/seller/:path*", destination: "/login?mode=signup", permanent: false },
+      { source: "/seller", destination: "/seller/onboarding", permanent: false },
     ];
   },
 };

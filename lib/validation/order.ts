@@ -25,4 +25,20 @@ export const orderCancelSchema = z.object({
   status: z.literal("cancelled"),
 });
 
+/** پیگیری عمومی سفارش: شماره سفارش + ایمیل یا موبایل ثبت‌شده روی همان سفارش. */
+export const orderTrackSchema = z.object({
+  orderNumber: z
+    .string()
+    .trim()
+    .min(3, "شماره سفارش را وارد کنید.")
+    .max(40, "شماره سفارش بیش از حد طولانی است."),
+  contact: z
+    .string()
+    .trim()
+    .min(5, "ایمیل یا شماره موبایل ثبت‌شده روی سفارش را وارد کنید.")
+    .max(254, "ایمیل یا شماره موبایل بیش از حد طولانی است."),
+});
+
+export type OrderTrackInput = z.infer<typeof orderTrackSchema>;
+
 export type OrderCancelInput = z.infer<typeof orderCancelSchema>;

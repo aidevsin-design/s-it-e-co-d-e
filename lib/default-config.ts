@@ -74,8 +74,7 @@ export const DEFAULT_HEADER_CONFIG: HeaderConfig = {
         label: both("پشتیبانی", "Support"),
         href: "/support",
         icon: "Headphones",
-        // صفحه پشتیبانی هنوز ساخته نشده؛ پس از ساخت از پنل مدیریت فعال می‌شود.
-        visible: false,
+        visible: true,
         badge: null,
       },
       {
@@ -83,7 +82,7 @@ export const DEFAULT_HEADER_CONFIG: HeaderConfig = {
         label: both("پیگیری سفارش", "Order tracking"),
         href: "/order-tracking",
         icon: "Truck",
-        visible: false,
+        visible: true,
         badge: null,
       },
       {
@@ -91,7 +90,7 @@ export const DEFAULT_HEADER_CONFIG: HeaderConfig = {
         label: both("سوالات متداول", "FAQ"),
         href: "/faq",
         icon: "CircleHelp",
-        visible: false,
+        visible: true,
         badge: null,
       },
     ],
@@ -489,8 +488,7 @@ export const DEFAULT_HEADER_CONFIG: HeaderConfig = {
         label: both("مستندات", "Docs"),
         href: "/docs",
         icon: null,
-        // صفحه مستندات هنوز ساخته نشده؛ لینک ۴۰۴ تمیز می‌دهد و از پنل مدیریت قابل فعال‌سازی است.
-        visible: false,
+        visible: true,
         highlight: false,
         badge: null,
         type: "link",
@@ -501,8 +499,7 @@ export const DEFAULT_HEADER_CONFIG: HeaderConfig = {
         label: both("فروشندگان", "Sellers"),
         href: "/sellers",
         icon: null,
-        // پنل فروشندگان در فاز ۳ ساخته می‌شود؛ فعلاً در منوی پیش‌فرض نمایش داده نمی‌شود.
-        visible: false,
+        visible: true,
         highlight: false,
         badge: null,
         type: "link",
@@ -510,7 +507,7 @@ export const DEFAULT_HEADER_CONFIG: HeaderConfig = {
       },
     ],
     cta: {
-      enabled: false,
+      enabled: true,
       label: both("شروع فروش", "Start selling"),
       href: "/seller/onboarding",
       icon: "Store",

@@ -64,12 +64,18 @@ export function SiteFooter() {
               <li><Link href="/products?q=ai">{t("footer.linkAi")}</Link></li>
               <li><Link href="/categories/automation">{t("footer.linkAutomation")}</Link></li>
               <li><Link href="/typography">{t("footer.linkFonts")}</Link></li>
+              <li><Link href="/ai">{t("footer.linkAssistant")}</Link></li>
             </ul>
           </div>
 
           <div>
             <span className="s-footer-col-title">{t("footer.support")}</span>
             <ul className="s-footer-links">
+              <li><Link href="/faq">{t("footer.linkFaq")}</Link></li>
+              <li><Link href="/support">{t("footer.linkSupport")}</Link></li>
+              <li><Link href="/order-tracking">{t("footer.linkTracking")}</Link></li>
+              <li><Link href="/docs">{t("footer.linkDocs")}</Link></li>
+              <li><Link href="/sellers">{t("footer.linkSellers")}</Link></li>
               <li><Link href="/login">{t("footer.linkLogin")}</Link></li>
               <li><Link href="/login?mode=signup">{t("footer.createAccount")}</Link></li>
               <li><Link href="/orders">{t("footer.linkOrders")}</Link></li>

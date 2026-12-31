@@ -88,6 +88,80 @@ export function formatOrderNumber(sequence: string | number): string {
   return `KD-${String(Math.trunc(value)).padStart(6, "0")}`;
 }
 
+/** ورودی کاربر («1001»، «kd-001001»، «KD 001001») را به شکل استاندارد KD-001001 تبدیل می‌کند. */
+export function normalizeOrderNumber(input: string): string | null {
+  const trimmed = input.trim().toUpperCase().replace(/\s+/g, "");
+  if (!trimmed) return null;
+  let digits: string;
+  const plain = /^(\d{1,9})$/.exec(trimmed);
+  if (plain) digits = plain[1];
+  else {
+    const prefixed = /^KD-?(\d{1,9})$/.exec(trimmed);
+    if (!prefixed) return null;
+    digits = prefixed[1];
+  }
+  const value = Number(digits);
+  if (!Number.isFinite(value) || value < 1) return null;
+  return formatOrderNumber(value);
+}
+
+/**
+ * پیگیری امن سفارش بدون ورود: شماره سفارش باید دقیقاً با ایمیل یا موبایل ثبت‌شدهٔ
+ * همان سفارش جفت شود. در صورت عدم تطابق null برمی‌گرداند تا پیام یکسان بدهیم.
+ */
+export async function trackOrderByNumberAndContact(
+  orderNumberInput: string,
+  contactInput: string,
+): Promise<Order | null> {
+  const orderNumber = normalizeOrderNumber(orderNumberInput);
+  const contact = contactInput.trim();
+  if (!orderNumber || !contact) return null;
+
+  const db = await getDb();
+  const result = await db.query<OrderRow & { customer_email: string; customer_phone: string | null }>(
+    `SELECT ${ORDER_COLUMNS.split(", ")
+      .map((column) => `o.${column.trim()}`)
+      .join(", ")},
+            u.email AS customer_email, u.phone AS customer_phone
+       FROM orders o
+       JOIN users u ON u.id = o.user_id
+      WHERE o.order_number = $1
+      LIMIT 1`,
+    [orderNumber],
+  );
+  const row = result.rows[0];
+  if (!row) return null;
+
+  const isEmail = contact.includes("@");
+  let matches = false;
+  if (isEmail) {
+    matches = contact.toLowerCase() === (row.customer_email ?? "").trim().toLowerCase();
+  } else {
+    const normalizedContactPhone = normalizeContactMobile(contact);
+    const normalizedRowPhone = normalizeContactMobile(row.customer_phone ?? "");
+    if (normalizedContactPhone && normalizedRowPhone) {
+      matches = normalizedContactPhone === normalizedRowPhone;
+    } else {
+      const contactDigits = contact.replace(/\D/g, "");
+      const rowDigits = (row.customer_phone ?? "").replace(/\D/g, "");
+      matches = contactDigits.length >= 10 && contactDigits === rowDigits;
+    }
+  }
+  if (!matches) return null;
+
+  const orders = await attachItems([row], db);
+  return orders[0] ?? null;
+}
+
+function normalizeContactMobile(input: string): string | null {
+  let digits = input.replace(/[^\d+]/g, "");
+  if (digits.startsWith("+98")) digits = "0" + digits.slice(3);
+  else if (digits.startsWith("0098")) digits = "0" + digits.slice(4);
+  else if (digits.startsWith("98") && digits.length === 12) digits = "0" + digits.slice(2);
+  digits = digits.replace(/\D/g, "");
+  return /^09\d{9}$/.test(digits) ? digits : null;
+}
+
 function mapOrderRow(row: OrderRow, items: OrderItem[]): Order {
   return {
     id: row.id,

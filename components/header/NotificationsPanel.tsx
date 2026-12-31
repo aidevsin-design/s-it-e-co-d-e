@@ -61,7 +61,7 @@ export function NotificationsPanel({ open }: { open: boolean }) {
 
       {notifications.length > 0 && (
         <div className="s-notif-foot">
-          <Link className="s-notif-foot-link" href="/account/notifications">
+          <Link className="s-notif-foot-link" href="/orders">
             {t("notifications.open")}
           </Link>
         </div>

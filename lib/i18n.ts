@@ -165,7 +165,7 @@ export const fa = {
   "notifications.markedAll": "همه اعلان‌ها خوانده شد.",
   "notifications.unreadCount": "{count} خوانده‌نشده",
   "notifications.allRead": "همه خوانده شده",
-  "notifications.open": "باز کردن اعلان",
+  "notifications.open": "سفارش‌های من",
   "notifications.new": "جدید",
   "notifications.guest": "برای دیدن اعلان‌ها وارد شوید.",
 
@@ -516,6 +516,7 @@ export const fa = {
   "footer.linkAi": "API و هوش مصنوعی",
   "footer.linkAutomation": "اتوماسیون",
   "footer.linkFonts": "فونت‌های سایت",
+  "footer.linkAssistant": "دستیار هوش مصنوعی",
   "footer.linkSupport": "پشتیبانی",
   "footer.linkTracking": "پیگیری سفارش",
   "footer.linkFaq": "سوالات متداول",
@@ -696,7 +697,7 @@ export const en: Record<MessageKey, string> = {
   "notifications.markedAll": "All notifications marked as read.",
   "notifications.unreadCount": "{count} unread",
   "notifications.allRead": "All read",
-  "notifications.open": "Open notification",
+  "notifications.open": "My orders",
   "notifications.new": "New",
   "notifications.guest": "Sign in to see your notifications.",
 
@@ -1039,6 +1040,7 @@ export const en: Record<MessageKey, string> = {
   "footer.linkAi": "APIs & AI",
   "footer.linkAutomation": "Automation",
   "footer.linkFonts": "Site fonts",
+  "footer.linkAssistant": "AI assistant",
   "footer.linkSupport": "Support",
   "footer.linkTracking": "Order tracking",
   "footer.linkFaq": "FAQ",

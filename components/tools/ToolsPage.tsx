@@ -1,12 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
+  AlertTriangle,
   ArrowLeft,
   AudioLines,
   Blocks,
   Bot,
+  CheckCircle2,
   ChevronDown,
   Clock3,
   Eraser,
@@ -31,6 +33,7 @@ import {
   Workflow,
   X,
 } from "lucide-react";
+import type { ModelInfo } from "@/lib/models/registry";
 import { cn } from "@/lib/utils";
 import {
   PROMPT_SUGGESTIONS,
@@ -61,6 +64,37 @@ import {
 } from "@/lib/tools/connections";
 
 type ToolsView = "tools" | "chat" | "connections";
+
+type ToolChatMessage = {
+  id: string;
+  role: "user" | "assistant";
+  content: string;
+  model?: string;
+  provider?: string;
+  requestedModel?: string;
+  usedFallback?: boolean;
+};
+
+type AiModelsPayload = {
+  ok?: boolean;
+  models?: ModelInfo[];
+  defaultModel?: string;
+  error?: string;
+};
+
+type AiChatPayload = {
+  ok?: boolean;
+  content?: string;
+  model?: string;
+  provider?: string;
+  requestedModel?: string;
+  usedFallback?: boolean;
+  error?: string;
+};
+
+function chatMessageId(): string {
+  return `tcm-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+}
 
 function connectorInitial(connector: McpConnector): string {
   const source = connector.nameEn.trim() || connector.name.trim();
@@ -129,6 +163,50 @@ export function ToolsPage() {
   const [whoisData, setWhoisData] = useState<unknown>(null);
   const [whoisMeta, setWhoisMeta] = useState<{ cached: boolean; fetchedAt: string } | null>(null);
   const [whoisError, setWhoisError] = useState<string | null>(null);
+  const [models, setModels] = useState<ModelInfo[]>([]);
+  const [modelsLoading, setModelsLoading] = useState(true);
+  const [modelsError, setModelsError] = useState<string | null>(null);
+  const [modelId, setModelId] = useState("");
+  const [chatMessages, setChatMessages] = useState<ToolChatMessage[]>([]);
+  const [chatSending, setChatSending] = useState(false);
+  const chatThreadRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const response = await fetch("/api/ai/models", { cache: "no-store" });
+        const payload = (await response.json()) as AiModelsPayload;
+        if (!active) return;
+        if (!response.ok || !payload.ok) {
+          setModelsError(payload.error ?? "دریافت فهرست مدل‌ها ناموفق بود.");
+          return;
+        }
+        const chatModels = (payload.models ?? []).filter((model) => model.type === "chat");
+        setModels(chatModels);
+        setModelId(payload.defaultModel || chatModels[0]?.id || "");
+      } catch {
+        if (active) setModelsError("ارتباط با سرور برای دریافت فهرست مدل‌ها برقرار نشد.");
+      } finally {
+        if (active) setModelsLoading(false);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (view !== "chat") return;
+    const el = chatThreadRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [view, chatMessages, chatSending]);
+
+  const chatModels = useMemo(() => models.filter((model) => model.type === "chat"), [models]);
+  const freeModelCount = useMemo(
+    () => chatModels.filter((model) => model.free).length,
+    [chatModels],
+  );
 
   const counts = useMemo(() => countToolsByCategory(TOOLS), []);
   const filteredTools = useMemo(
@@ -170,16 +248,17 @@ export function ToolsPage() {
     }, 0);
   }
 
-  function openChatWithPrompt(prompt: string, message: string) {
+  function openChatWithPrompt(prompt: string) {
     setDraft(prompt);
-    setNotice(message);
+    setNotice(null);
     setView("chat");
     focusWorkspace();
   }
 
   function startNewChat() {
     setDraft("");
-    setNotice("گفتگوی جدید آماده است؛ اتصال دستیار هوشمند به‌زودی فعال می‌شود.");
+    setChatMessages([]);
+    setNotice(null);
     setView("chat");
     focusWorkspace();
   }
@@ -222,9 +301,67 @@ export function ToolsPage() {
     }, 0);
   }
 
-  function handleComposerSubmit(event: React.FormEvent<HTMLFormElement>) {
+  async function handleComposerSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setNotice("دستیار هوشمند هنوز به مدل هوش مصنوعی متصل نیست؛ این بخش فقط پیش‌نمایش رابط است.");
+    if (chatSending) return;
+
+    const text = draft.trim();
+    if (!text) {
+      setNotice("پیامی بنویس یا یکی از پیشنهادها و قالب‌ها را انتخاب کن.");
+      return;
+    }
+    if (!modelId) {
+      setNotice(
+        modelsError ??
+          (modelsLoading
+            ? "فهرست مدل‌ها هنوز در حال دریافت است؛ چند لحظه بعد دوباره تلاش کن."
+            : "هیچ مدل هوش مصنوعی در دسترس نیست؛ تا پیکربندی سرویس مدل، پاسخی ساخته نمی‌شود."),
+      );
+      return;
+    }
+
+    const userMessage: ToolChatMessage = {
+      id: chatMessageId(),
+      role: "user",
+      content: text,
+    };
+    const nextHistory = [...chatMessages, userMessage].slice(-16);
+    setChatSending(true);
+    setNotice(null);
+
+    try {
+      const response = await fetch("/api/ai/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          model: modelId,
+          messages: nextHistory.map((message) => ({
+            role: message.role,
+            content: message.content,
+          })),
+        }),
+      });
+      const payload = (await response.json()) as AiChatPayload;
+      if (!response.ok || !payload.ok || typeof payload.content !== "string" || !payload.content.trim()) {
+        setNotice(payload.error ?? "ارسال پیام به دستیار ناموفق بود. لطفاً دوباره تلاش کن.");
+        return;
+      }
+      const assistantMessage: ToolChatMessage = {
+        id: chatMessageId(),
+        role: "assistant",
+        content: payload.content,
+        model: payload.model,
+        provider: payload.provider,
+        requestedModel: payload.requestedModel,
+        usedFallback: Boolean(payload.usedFallback),
+      };
+      setChatMessages([...nextHistory, assistantMessage]);
+      setDraft("");
+    } catch {
+      setNotice("ارتباط با سرور برقرار نشد؛ پیام ارسال نشد.");
+    } finally {
+      setChatSending(false);
+    }
   }
 
   async function runWhois(event: React.FormEvent<HTMLFormElement>) {
@@ -293,9 +430,26 @@ export function ToolsPage() {
               وضعیت واقعی هر ابزار.
             </p>
           </div>
-          <div className="tl-preview-pill">
-            <Clock3 size={15} aria-hidden="true" />
-            <span>پیش‌نمایش رابط — مدل هوش مصنوعی هنوز متصل نیست</span>
+          <div
+            className={cn(
+              "tl-preview-pill",
+              !modelsLoading && (chatModels.length > 0 ? "is-online" : "is-offline"),
+            )}
+          >
+            {modelsLoading ? (
+              <Clock3 size={15} aria-hidden="true" />
+            ) : chatModels.length > 0 ? (
+              <CheckCircle2 size={15} aria-hidden="true" />
+            ) : (
+              <AlertTriangle size={15} aria-hidden="true" />
+            )}
+            <span>
+              {modelsLoading
+                ? "در حال بررسی مدل‌های هوش مصنوعی…"
+                : chatModels.length > 0
+                  ? `دستیار هوش مصنوعی فعال است — ${freeModelCount} مدل رایگان در دسترس`
+                  : "دستیار هوش مصنوعی متصل نیست — کلید سرویس مدل تنظیم نشده یا مدلی در دسترس نیست"}
+            </span>
           </div>
         </div>
       </section>
@@ -425,8 +579,8 @@ export function ToolsPage() {
           <p className="tl-side-honesty">
             <LockKeyhole size={14} aria-hidden="true" />
             <span>
-              ابزارها و اتصال‌های «به‌زودی» هنوز سرور، مدل یا اتصال واقعی ندارند و فقط پیش‌نمایش
-              رابط هستند.
+              گفتگوی هوش مصنوعی و Whois واقعی و سمت سرور هستند؛ ابزارهای تصویری «به‌زودی» و
+              کتابخانه اتصال‌ها/MCP فقط پیش‌نمایش رابط‌اند و اتصال واقعی ندارند.
             </span>
           </p>
         </aside>
@@ -448,36 +602,84 @@ export function ToolsPage() {
           ) : null}
 
           {view === "chat" ? (
-            <div className="tl-chat" id="tools-chat" role="region" aria-label="گفتگوی پیش‌نمایش">
-              <div className="tl-chat-messages" id="tools-message-container">
-                <span className="tl-chat-avatar" aria-hidden="true">
-                  <Sparkles size={24} />
-                </span>
-                <h2 className="tl-chat-title">سلام 👋</h2>
-                <p className="tl-chat-lead">امروز چطور می‌تونم کمکت کنم؟</p>
-                <p className="tl-chat-sub">
-                  دستیار هوشمند کُدرا هنوز فعال نشده است؛ این بخش پیش‌نمایش رابط گفتگو و
-                  پیشنهادهای شروع است.
-                </p>
+            <div
+              className="tl-chat"
+              id="tools-chat"
+              role="region"
+              aria-label="گفتگوی هوش مصنوعی کُدرا"
+            >
+              <div
+                className={cn(
+                  "tl-chat-messages",
+                  chatMessages.length > 0 || chatSending ? "has-thread" : "is-empty",
+                )}
+                id="tools-message-container"
+                ref={chatThreadRef}
+                aria-live="polite"
+              >
+                {chatMessages.length === 0 && !chatSending ? (
+                  <div className="tl-chat-empty">
+                    <span className="tl-chat-avatar" aria-hidden="true">
+                      <Sparkles size={24} />
+                    </span>
+                    <h2 className="tl-chat-title">سلام 👋</h2>
+                    <p className="tl-chat-lead">امروز چطور می‌تونم کمکت کنم؟</p>
+                    <p className="tl-chat-sub">
+                      پیامت را بنویس و بفرست؛ پاسخ به‌صورت زنده از مدل هوش مصنوعی انتخاب‌شده
+                      گرفته می‌شود. اگر مدل درخواستی در دسترس نباشد، سرور به‌صورت خودکار مدل
+                      رایگان جایگزین را امتحان می‌کند.
+                    </p>
 
-                <div className="tl-suggestions" aria-label="پیشنهادهای شروع گفتگو">
-                  {PROMPT_SUGGESTIONS.map((prompt) => (
-                    <button
-                      key={prompt}
-                      type="button"
-                      className="tl-suggestion"
-                      onClick={() => {
-                        setDraft(prompt);
-                        setNotice(
-                          "این پیشنهاد در کادر پیام قرار گرفت؛ ارسال به دستیار هنوز فعال نیست.",
-                        );
-                      }}
-                    >
-                      <Plus size={14} aria-hidden="true" />
-                      {prompt}
-                    </button>
-                  ))}
-                </div>
+                    <div className="tl-suggestions" aria-label="پیشنهادهای شروع گفتگو">
+                      {PROMPT_SUGGESTIONS.map((prompt) => (
+                        <button
+                          key={prompt}
+                          type="button"
+                          className="tl-suggestion"
+                          onClick={() => setDraft(prompt)}
+                        >
+                          <Plus size={14} aria-hidden="true" />
+                          {prompt}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ) : (
+                  <div className="tl-thread">
+                    {chatMessages.map((message) => (
+                      <article
+                        key={message.id}
+                        className={cn(
+                          "tl-msg",
+                          message.role === "user" ? "is-user" : "is-assistant",
+                        )}
+                      >
+                        <span className="tl-msg-role">
+                          {message.role === "user" ? "شما" : "دستیار"}
+                        </span>
+                        <p className="tl-msg-content">{message.content}</p>
+                        {message.role === "assistant" && message.model && (
+                          <span className="tl-msg-meta" dir="ltr">
+                            {message.provider === "freeai" ? "FreeAI" : "OpenCode"} · {message.model}
+                          </span>
+                        )}
+                        {message.role === "assistant" && message.usedFallback && (
+                          <span className="tl-msg-fallback">
+                            <AlertTriangle size={13} aria-hidden="true" />
+                            مدل درخواستی «{message.requestedModel || "—"}» در دسترس نبود؛ پاسخ با
+                            «{message.model || "—"}» دریافت شد.
+                          </span>
+                        )}
+                      </article>
+                    ))}
+                    {chatSending && (
+                      <article className="tl-msg is-assistant is-pending" role="status">
+                        <span className="tl-msg-role">دستیار</span>
+                        <p className="tl-msg-content">در حال دریافت پاسخ از مدل…</p>
+                      </article>
+                    )}
+                  </div>
+                )}
               </div>
 
               <form className="tl-composer" onSubmit={handleComposerSubmit}>
@@ -490,20 +692,62 @@ export function ToolsPage() {
                   value={draft}
                   onChange={(event) => setDraft(event.target.value)}
                   placeholder="پیامی بنویس یا یکی از پیشنهادها را انتخاب کن..."
+                  disabled={chatSending}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+                      event.preventDefault();
+                      if (!chatSending) event.currentTarget.form?.requestSubmit();
+                    }
+                  }}
                 />
                 <div className="tl-composer-foot">
                   <span className="tl-composer-hint">
-                    <Clock3 size={14} aria-hidden="true" />
-                    ارسال به مدل هنوز فعال نیست
+                    {chatSending ? (
+                      <>
+                        <Clock3 size={14} aria-hidden="true" />
+                        در حال دریافت پاسخ…
+                      </>
+                    ) : chatModels.length > 0 ? (
+                      <>
+                        <CheckCircle2 size={14} aria-hidden="true" />
+                        پاسخ زنده از مدل — {freeModelCount} مدل رایگان
+                      </>
+                    ) : (
+                      <>
+                        <AlertTriangle size={14} aria-hidden="true" />
+                        {modelsLoading ? "در حال دریافت فهرست مدل‌ها…" : "مدلی در دسترس نیست"}
+                      </>
+                    )}
                   </span>
-                  <button
-                    type="submit"
-                    className="tl-send"
-                    aria-label="ارسال پیام (به‌زودی)"
-                    title="ارسال به‌زودی فعال می‌شود"
-                  >
-                    <Send size={16} aria-hidden="true" />
-                  </button>
+                  <div className="tl-composer-tools">
+                    <label htmlFor="tools-model-select" className="sr-only">
+                      انتخاب مدل
+                    </label>
+                    <select
+                      id="tools-model-select"
+                      className="tl-model-select"
+                      value={modelId}
+                      onChange={(event) => setModelId(event.target.value)}
+                      disabled={chatSending || chatModels.length === 0}
+                    >
+                      {chatModels.length === 0 && <option value="">—</option>}
+                      {chatModels.map((model) => (
+                        <option key={`${model.source ?? "x"}-${model.id}`} value={model.id}>
+                          {model.name}
+                          {model.free ? " · رایگان" : ""}
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      type="submit"
+                      className="tl-send"
+                      aria-label="ارسال پیام"
+                      title="ارسال پیام"
+                      disabled={chatSending || !draft.trim() || !modelId}
+                    >
+                      <Send size={16} aria-hidden="true" />
+                    </button>
+                  </div>
                 </div>
               </form>
             </div>
@@ -751,8 +995,9 @@ export function ToolsPage() {
                       سلام 👋 امروز چطور می‌تونم کمکت کنم؟
                     </h2>
                     <p className="tl-welcome-sub">
-                      یک پیشنهاد را انتخاب کن تا در کادر گفتگو قرار بگیرد؛ دستیار هوشمند هنوز به
-                      مدل واقعی متصل نیست و پاسخی تولید نمی‌شود.
+                      یک پیشنهاد را انتخاب کن تا در کادر گفتگو قرار بگیرد و با دکمه ارسال، پاسخ
+                      زنده از مدل هوش مصنوعی دریافت کن. اگر مدلی در دسترس نباشد، وضعیت واقعی
+                      بدون پاسخ ساختگی نمایش داده می‌شود.
                     </p>
                   </div>
                 </div>
@@ -762,12 +1007,7 @@ export function ToolsPage() {
                       key={prompt}
                       type="button"
                       className="tl-suggestion"
-                      onClick={() =>
-                        openChatWithPrompt(
-                          prompt,
-                          "این پیشنهاد در کادر پیام قرار گرفت؛ ارسال به دستیار هنوز فعال نیست.",
-                        )
-                      }
+                      onClick={() => openChatWithPrompt(prompt)}
                     >
                       <Plus size={14} aria-hidden="true" />
                       {prompt}
@@ -839,7 +1079,8 @@ export function ToolsPage() {
                       قالب‌های آماده
                     </h2>
                     <p className="tl-section-sub">
-                      یک قالب را انتخاب کن تا متن شروع در گفتگوی پیش‌نمایش قرار بگیرد.
+                      یک قالب را انتخاب کن تا متن شروع در کادر گفتگو قرار بگیرد و آماده ارسال
+                      به مدل باشد.
                     </p>
                   </div>
                 </div>
@@ -852,12 +1093,7 @@ export function ToolsPage() {
                         key={template.id}
                         type="button"
                         className="tl-template"
-                        onClick={() =>
-                          openChatWithPrompt(
-                            template.prompt,
-                            `قالب «${template.title}» در کادر پیام قرار گرفت؛ ارسال به‌زودی فعال می‌شود.`,
-                          )
-                        }
+                        onClick={() => openChatWithPrompt(template.prompt)}
                       >
                         <span className="tl-template-top">
                           <span className="tl-template-icon" aria-hidden="true">
@@ -954,7 +1190,8 @@ export function ToolsPage() {
                         : `نتیجه فیلتر (${activeCategory.label})`}
                     </h2>
                     <p className="tl-section-sub">
-                      ابزارهای «آماده» به صفحه محصول واقعی وصل‌اند؛ بقیه فقط پیش‌نمایش هستند.
+                      ابزارهای «آماده» به صفحه محصول یا صفحه ابزار واقعی وصل‌اند؛ بقیه فقط
+                      پیش‌نمایش هستند.
                     </p>
                   </div>
                   <span className="tl-count">{filteredTools.length} ابزار</span>
@@ -1086,14 +1323,16 @@ export function ToolsPage() {
               <section className="tl-honesty" id="tools-honesty" aria-label="درباره این پیش‌نمایش">
                 <LockKeyhole size={18} aria-hidden="true" />
                 <div>
-                  <strong>درباره این پیش‌نمایش</strong>
+                  <strong>وضعیت واقعی ابزارها</strong>
                   <p>
-                    این صفحه یک فضای کاری نمایشی است. تولید تصویر، حذف پس‌زمینه، بزرگ‌نمایی
-                    تصویر، دستیار هوشمند، خلاصه‌ساز متن و کتابخانه اتصال‌ها/MCP هنوز به مدل،
-                    سرور یا سرویس خارجی واقعی متصل نیستند و هیچ خروجی یا اتصال ساختگی انجام
-                    نمی‌شود. ابزار Whois سمت سرور با کلید myip.ms کار می‌کند؛ اگر پیکربندی نشده باشد
-                    خطای صریح نشان می‌دهد و هیچ خروجی ساختگی برنمی‌گرداند. ابزارهای دارای برچسب
-                    «آماده» فقط به صفحه محصول یا یک صفحه ابزار واقعی کُدرا لینک می‌شوند.
+                    گفتگوی هوش مصنوعی و خلاصه‌ساز متن از مسیر زندهٔ سرور (/api/ai/chat) و
+                    مدل‌های رایگان در دسترس استفاده می‌کنند؛ اگر هیچ مدلی پاسخ ندهد، خطای
+                    واقعی نمایش داده می‌شود و هیچ پاسخ ساختگی ساخته نمی‌شود. ابزار Whois سمت
+                    سرور با کلید myip.ms کار می‌کند؛ اگر پیکربندی نشده باشد خطای صریح نشان
+                    می‌دهد. تولید تصویر، حذف پس‌زمینه، بزرگ‌نمایی تصویر، کتابخانه اتصال‌ها/MCP و
+                    ویژگی‌های ارسال‌شدهٔ کاربران هنوز سرور یا اتصال واقعی ندارند و صادقانه
+                    «به‌زودی» یا «پیش‌نمایش» برچسب خورده‌اند. ابزارهای دارای برچسب «آماده» به
+                    صفحه محصول یا صفحه ابزار واقعی کُدرا لینک می‌شوند.
                   </p>
                 </div>
               </section>

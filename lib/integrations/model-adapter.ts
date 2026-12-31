@@ -5,6 +5,7 @@ import { chatCompletion as ocChat, type ChatRequest, type ChatResponse } from ".
 import { chatCompletion as freeaiChat } from "./freeai";
 
 export type { ChatRequest, ChatResponse };
+export { ProviderError } from "./provider-error";
 
 export type Provider = "opencode" | "freeai";
 

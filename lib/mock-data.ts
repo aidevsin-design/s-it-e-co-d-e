@@ -102,7 +102,7 @@ export const NOTIFICATIONS: Record<string, AppNotification[]> = {
       icon: "Download",
       tone: "brand",
       unread: true,
-      href: "/account/orders",
+      href: "/orders",
     },
     {
       id: "n-sara-2",
@@ -115,7 +115,7 @@ export const NOTIFICATIONS: Record<string, AppNotification[]> = {
       icon: "Headphones",
       tone: "neutral",
       unread: true,
-      href: "/account/tickets",
+      href: "/support",
     },
     {
       id: "n-sara-3",
@@ -128,7 +128,7 @@ export const NOTIFICATIONS: Record<string, AppNotification[]> = {
       icon: "Ticket",
       tone: "accent",
       unread: true,
-      href: "/account/coupons",
+      href: "/products",
     },
     {
       id: "n-sara-4",
@@ -138,7 +138,7 @@ export const NOTIFICATIONS: Record<string, AppNotification[]> = {
       icon: "FileText",
       tone: "neutral",
       unread: false,
-      href: "/account/orders",
+      href: "/orders",
     },
   ],
   "u-arash": [
@@ -150,7 +150,7 @@ export const NOTIFICATIONS: Record<string, AppNotification[]> = {
       icon: "HandCoins",
       tone: "brand",
       unread: true,
-      href: "/seller/finance",
+      href: "/seller/onboarding",
     },
     {
       id: "n-vip-2",
@@ -160,7 +160,7 @@ export const NOTIFICATIONS: Record<string, AppNotification[]> = {
       icon: "Wallet",
       tone: "brand",
       unread: true,
-      href: "/seller/finance",
+      href: "/seller/onboarding",
     },
     {
       id: "n-vip-3",
@@ -170,7 +170,7 @@ export const NOTIFICATIONS: Record<string, AppNotification[]> = {
       icon: "Star",
       tone: "accent",
       unread: true,
-      href: "/seller/products",
+      href: "/products",
     },
     {
       id: "n-vip-4",
@@ -180,7 +180,7 @@ export const NOTIFICATIONS: Record<string, AppNotification[]> = {
       icon: "Crown",
       tone: "accent",
       unread: true,
-      href: "/account/vip",
+      href: "/docs",
     },
     {
       id: "n-vip-5",
@@ -190,7 +190,7 @@ export const NOTIFICATIONS: Record<string, AppNotification[]> = {
       icon: "ChartColumn",
       tone: "neutral",
       unread: true,
-      href: "/seller",
+      href: "/seller/onboarding",
     },
     {
       id: "n-vip-6",
@@ -200,7 +200,7 @@ export const NOTIFICATIONS: Record<string, AppNotification[]> = {
       icon: "Bot",
       tone: "neutral",
       unread: false,
-      href: "/seller/products",
+      href: "/products",
     },
   ],
   "u-negar": [
@@ -212,7 +212,7 @@ export const NOTIFICATIONS: Record<string, AppNotification[]> = {
       icon: "UserPlus",
       tone: "brand",
       unread: true,
-      href: "/admin",
+      href: "/admin/sellers",
     },
     {
       id: "n-admin-2",
@@ -222,7 +222,7 @@ export const NOTIFICATIONS: Record<string, AppNotification[]> = {
       icon: "ShieldCheck",
       tone: "danger",
       unread: true,
-      href: "/account/security",
+      href: "/support",
     },
     {
       id: "n-admin-3",
@@ -242,7 +242,7 @@ export const NOTIFICATIONS: Record<string, AppNotification[]> = {
       icon: "Headphones",
       tone: "accent",
       unread: true,
-      href: "/account/tickets",
+      href: "/support",
     },
     {
       id: "n-admin-5",
@@ -252,7 +252,7 @@ export const NOTIFICATIONS: Record<string, AppNotification[]> = {
       icon: "Boxes",
       tone: "neutral",
       unread: false,
-      href: "/admin",
+      href: "/admin/products",
     },
   ],
 };

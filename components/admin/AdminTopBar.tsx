@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
-import { ClipboardList, ExternalLink, LayoutDashboard, LogOut, Package, PanelsTopLeft } from "lucide-react";
+import { ClipboardList, ExternalLink, LayoutDashboard, LogOut, Package, PanelsTopLeft, Store } from "lucide-react";
 import type { User } from "@/lib/types";
 import { cn, pick } from "@/lib/utils";
 
@@ -15,7 +15,8 @@ export function AdminTopBar({ user }: { user: User }) {
   const isProducts = pathname?.startsWith("/admin/products") ?? false;
   const isOrders = pathname?.startsWith("/admin/orders") ?? false;
   const isHeader = pathname?.startsWith("/admin/header") ?? false;
-  const isDashboard = !isProducts && !isOrders && !isHeader;
+  const isSellers = pathname?.startsWith("/admin/sellers") ?? false;
+  const isDashboard = !isProducts && !isOrders && !isHeader && !isSellers;
 
   async function handleLogout() {
     if (loggingOut) return;
@@ -57,6 +58,10 @@ export function AdminTopBar({ user }: { user: User }) {
         <Link href="/admin/orders" className={cn("a-admin-nav-link", isOrders && "is-active")}>
           <ClipboardList size={16} aria-hidden="true" />
           سفارش‌ها
+        </Link>
+        <Link href="/admin/sellers" className={cn("a-admin-nav-link", isSellers && "is-active")}>
+          <Store size={16} aria-hidden="true" />
+          فروشندگان
         </Link>
         <Link href="/admin/header" className={cn("a-admin-nav-link", isHeader && "is-active")}>
           <PanelsTopLeft size={16} aria-hidden="true" />

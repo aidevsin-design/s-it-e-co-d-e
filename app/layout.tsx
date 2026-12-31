@@ -15,6 +15,7 @@ import "./home.css";
 import "./admin.css";
 import "./catalog.css";
 import "./tools.css";
+import "./pages.css";
 import "./typography.css";
 import { readHeaderConfig } from "@/lib/header-store";
 import { getCurrentUser } from "@/lib/auth/users";

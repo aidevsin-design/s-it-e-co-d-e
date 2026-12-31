@@ -2,9 +2,10 @@
  * Pure data + filtering helpers for the public /tools workspace.
  *
  * Honesty rules encoded here:
- * - Only tools backed by a real product page carry `href` and `status: "ready"`.
+ * - Only tools backed by a real page or live server route carry `href` and `status: "ready"`.
  * - Everything else is `status: "soon"` and never links anywhere pretending to work.
- * - The AI chat and template suggestions are UI previews only; no model backend exists.
+ * - The AI assistant and text summarizer are served by the live /api/ai/chat route via /ai;
+ *   image tools and MCP connectors remain honest previews until a real backend exists.
  */
 
 export type ToolCategoryId = "all" | "ai" | "image" | "text" | "site";
@@ -87,18 +88,22 @@ export const TOOLS: ReadonlyArray<ToolCatalogItem> = [
   {
     id: "assistant",
     title: "دستیار هوشمند کُدرا",
-    description: "پرسش و پاسخ، ایده‌پردازی و راهنمایی برای انتخاب محصول و راه‌اندازی.",
+    description: "پرسش و پاسخ زنده با مدل‌های رایگان هوش مصنوعی برای ایده‌پردازی، انتخاب محصول و راه‌اندازی.",
     category: "ai",
     icon: "bot",
-    status: "soon",
+    status: "ready",
+    href: "/ai",
+    ctaLabel: "گفتگو با دستیار",
   },
   {
     id: "text-summary",
     title: "خلاصه‌ساز متن",
-    description: "خلاصه کردن متن‌های طولانی به شکل خوانا و قابل استفاده.",
+    description: "خلاصه کردن متن‌های طولانی به شکل خوانا با دستیار هوش مصنوعی کُدرا.",
     category: "text",
     icon: "summary",
-    status: "soon",
+    status: "ready",
+    href: `/ai?prompt=${encodeURIComponent("متن زیر را به‌صورت خلاصه و روان فارسی بازنویسی کن:\n")}`,
+    ctaLabel: "خلاصه‌سازی در دستیار",
   },
   {
     id: "tts",
