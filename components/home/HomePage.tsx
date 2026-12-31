@@ -219,6 +219,7 @@ export function HomePage() {
       <section className="s-section">
         <div className="s-container">
           <div className="s-seller-banner">
+            <img className="s-seller-bg" src={randomImage("seller")} alt="" aria-hidden="true" />
             <div className="s-seller-copy">
               <span className="s-eyebrow">{t("home.seller.eyebrow")}</span>
               <h2 className="s-seller-title">{t("home.seller.title")}</h2>
