@@ -6,7 +6,7 @@ import { ArrowLeft, Check, ChevronDown, Zap } from "lucide-react";
 import { useStore } from "@/components/providers/StoreContext";
 import { ProductCard } from "@/components/catalog/ProductCard";
 import { Icon } from "@/lib/icons";
-import { cn, pick } from "@/lib/utils";
+import { cn, pick, randomImage } from "@/lib/utils";
 
 const FAQ_KEYS = [
   { q: "home.faq.q1", a: "home.faq.a1" },
@@ -64,6 +64,7 @@ export function HomePage() {
     <main id="main-content" className="s-main">
       {/* Hero */}
       <section className="s-hero" aria-label={t("home.hero.eyebrow")}>
+        <img className="s-hero-photo" src={randomImage("hero")} alt="" aria-hidden="true" />
         <div className="s-container s-hero-grid">
           <div className="s-hero-copy">
             <span className="s-hero-eyebrow">
@@ -169,6 +170,7 @@ export function HomePage() {
           <div className="s-cat-grid">
             {categories.map((cat) => (
               <Link key={cat.key} href={`/categories/${cat.key}`} className={cn("s-cat-card", `s-tint-${cat.tint}`)}>
+                <span className="s-cat-image" aria-hidden="true"><img src={randomImage(cat.key)} alt="" loading="lazy" /></span>
                 <span className="s-cat-icon" aria-hidden="true"><Icon name={cat.icon} size={24} /></span>
                 <h3 className="s-cat-name">{pick(cat.label, lang)}</h3>
                 <p className="s-cat-desc">{pick(cat.description, lang)}</p>

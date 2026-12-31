@@ -1,22 +1,26 @@
 import { Icon } from "@/lib/icons";
 import type { Product } from "@/lib/products";
 import { cn } from "@/lib/utils";
+import type { CSSProperties } from "react";
 
 type ProductVisualProps = {
   product: Product;
   size?: "sm" | "md" | "lg";
   className?: string;
+  image?: string;
 };
 
 /**
  * تصویرسازی برداری محصولات (بدون تصاویر استوک): برای هر دسته یک صحنه انتزاعی
  * متفاوت می‌سازد تا کارت‌ها سبک، تیز و هم‌خانواده به‌نظر برسند.
  */
-export function ProductVisual({ product, size = "md", className }: ProductVisualProps) {
+export function ProductVisual({ product, size = "md", className, image }: ProductVisualProps) {
   const iconSize = size === "sm" ? 18 : size === "lg" ? 34 : 24;
+  const style = image ? ({ "--pv-img": `url("${image}")` } as CSSProperties) : undefined;
   return (
     <div
       className={cn("s-pvisual", `s-tint-${product.tint}`, `s-pvisual--${size}`, `s-pvisual--${product.category}`, className)}
+      style={style}
       aria-hidden="true"
     >
       <span className="s-pvisual-orbit s-pvisual-orbit--one" aria-hidden="true" />

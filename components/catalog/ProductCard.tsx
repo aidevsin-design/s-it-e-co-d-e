@@ -6,7 +6,7 @@ import { useStore } from "@/components/providers/StoreContext";
 import { ProductVisual } from "@/components/ui/ProductVisual";
 import { Icon } from "@/lib/icons";
 import { formatSalesCount, productPath, productUnitLabel, type Product } from "@/lib/products";
-import { cn, pick } from "@/lib/utils";
+import { cn, pick, randomImage } from "@/lib/utils";
 
 export function ProductCard({ product }: { product: Product }) {
   const { lang, t, formatPrice, addToCart, toggleWishlist, wishlist, getCategory } = useStore();
@@ -17,7 +17,7 @@ export function ProductCard({ product }: { product: Product }) {
   return (
     <article className="s-product-card">
       <div className="s-product-media">
-        <ProductVisual product={product} />
+        <ProductVisual product={product} image={randomImage(product.id)} />
         <div className="s-product-badge-wrap">
           {product.badge && (
             <span className={cn("s-badge", `s-badge--${product.badge.tone}`)}>{pick(product.badge.text, lang)}</span>

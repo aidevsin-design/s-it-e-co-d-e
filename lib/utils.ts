@@ -160,3 +160,15 @@ export function isPromiseLike<T>(value: unknown): value is PromiseLike<T> {
 export function last<T>(items: readonly T[]): T | undefined {
   return items.length ? items[items.length - 1] : undefined;
 }
+
+export function randomImage(seed: string, w = 400, h = 300): string {
+  let hsh = 0;
+  for (let i = 0; i < seed.length; i++) hsh = (hsh * 31 + seed.charCodeAt(i)) | 0;
+  const hue1 = Math.abs(hsh) % 360;
+  const hue2 = (hue1 + 90) % 360;
+  const cx = 120 + Math.abs(hsh % 160);
+  const cy = 100 + Math.abs(hsh % 120);
+  const r1 = 40 + Math.abs(hsh % 60);
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="hsl(${hue1} 75% 62%)"/><stop offset="1" stop-color="hsl(${hue2} 75% 42%)"/></linearGradient></defs><rect width="${w}" height="${h}" fill="url(#g)"/><circle cx="${cx}" cy="${cy}" r="${r1}" fill="rgba(255,255,255,0.35)"/><circle cx="${cx + w * 0.4}" cy="${cy + h * 0.3}" r="${r1 * 0.6}" fill="rgba(255,255,255,0.22)"/></svg>`;
+  return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
+}

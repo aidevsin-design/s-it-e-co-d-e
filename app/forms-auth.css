@@ -120,7 +120,7 @@
 .s-auth-subtitle {
   font-size: 0.9rem;
   line-height: 1.9;
-  color: var(--s-muted);
+  color: var(--s-ink-soft);
   margin: 0 0 24px;
   max-width: 440px;
 }

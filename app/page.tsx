@@ -4,10 +4,12 @@ import { SiteFooter } from "@/components/footer/SiteFooter";
 
 export default function Page() {
   return (
-    <>
+    <div className="page-blur-bg vibrant-bg">
       <SiteHeader />
-      <HomePage />
+      <div className="colorful-content">
+        <HomePage />
+      </div>
       <SiteFooter />
-    </>
+    </div>
   );
 }

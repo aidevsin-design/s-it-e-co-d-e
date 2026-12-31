@@ -22,7 +22,7 @@
 /* Blurred background for sub-pages */
 .page-blur-bg {
   position: relative;
-  overflow: hidden;
+  overflow: visible;
 }
 
 .page-blur-bg::before {
@@ -52,4 +52,37 @@
 @keyframes pulse-glow {
   0%, 100% { box-shadow: 0 0 8px rgba(99, 102, 241, 0.4); }
   50% { box-shadow: 0 0 24px rgba(99, 102, 241, 0.8); }
+}
+
+/* Vibrant background */
+.vibrant-bg {
+  background: linear-gradient(160deg, #eef2ff 0%, #fdf2f8 40%, #f0f9ff 100%);
+}
+
+.colorful-content {
+  position: relative;
+}
+
+.colorful-content > * {
+  animation: float-slow 8s ease-in-out infinite;
+}
+
+@keyframes float-slow {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-4px); }
+}
+
+/* Neon accent for headings */
+.neon-text {
+  background: linear-gradient(90deg, #ff00cc, #3333ff, #00ffff, #ff00cc);
+  background-size: 300% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: neon-text 6s linear infinite;
+}
+
+@keyframes neon-text {
+  0% { background-position: 0% 50%; }
+  100% { background-position: 300% 50%; }
 }

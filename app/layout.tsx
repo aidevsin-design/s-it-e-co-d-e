@@ -18,7 +18,6 @@ import { readHeaderConfig } from "@/lib/header-store";
 import { getCurrentUser } from "@/lib/auth/users";
 import { getStorefrontSnapshot } from "@/lib/repositories/catalog";
 import { StoreProvider } from "@/components/providers/StoreProvider";
-import LumiPet from "@/components/lumi-pet/LumiPet";
 
 export const metadata: Metadata = {
   title: {
@@ -60,7 +59,6 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           initialCategories={catalog.categories}
         >
           {children}
-          <LumiPet />
         </StoreProvider>
       </body>
     </html>

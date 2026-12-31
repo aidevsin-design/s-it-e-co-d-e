@@ -150,6 +150,15 @@ export function ToolsPage() {
   const whoisDisplay =
     whoisText.length > 12000 ? `${whoisText.slice(0, 12000)}\n\n... (خروجی بریده شد)` : whoisText;
 
+  function placeholderImage(seed: string): string {
+    let h = 0;
+    for (let i = 0; i < seed.length; i++) h = (h * 31 + seed.charCodeAt(i)) | 0;
+    const hue = Math.abs(h) % 360;
+    const hue2 = (hue + 80) % 360;
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="225" viewBox="0 0 400 225"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="hsl(${hue} 80% 60%)"/><stop offset="1" stop-color="hsl(${hue2} 80% 45%)"/></linearGradient></defs><rect width="400" height="225" fill="url(#g)"/><circle cx="${150 + Math.abs(h % 100)}" cy="${80 + Math.abs(h % 120)}" r="40" fill="rgba(255,255,255,0.35)"/><circle cx="${280 + Math.abs(h % 80)}" cy="${150 + Math.abs(h % 60)}" r="26" fill="rgba(255,255,255,0.25)"/></svg>`;
+    return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
+  }
+
   const activeCategory =
     TOOL_CATEGORIES.find((item) => item.id === category) ?? TOOL_CATEGORIES[0];
 
@@ -1045,6 +1054,7 @@ export function ToolsPage() {
                   {USER_FEATURES.map((feature) => {
                     const sourceLabel =
                       feature.source === "auth0" ? "Auth0" : "کلود کد";
+                    const img = placeholderImage(feature.id);
                     return (
                       <button
                         key={feature.id}
@@ -1052,6 +1062,9 @@ export function ToolsPage() {
                         className="tl-card is-soon"
                         onClick={() => handleUserFeatureClick(feature)}
                       >
+                        <span className="tl-card-thumb" aria-hidden="true">
+                          <img src={img} alt="" loading="lazy" />
+                        </span>
                         <span className="tl-card-top">
                           <span className="tl-card-icon" aria-hidden="true">
                             <PlugZap size={19} />

@@ -342,11 +342,15 @@ button.s-topbar-item:hover {
   font-weight: 900;
   letter-spacing: -0.02em;
   color: var(--s-ink);
+  background: linear-gradient(90deg, #2563eb, #7c3aed);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
 }
 .s-logo-tagline {
-  font-size: 0.68rem;
+  font-size: 0.7rem;
   font-weight: 600;
-  color: var(--s-muted);
+  color: color-mix(in srgb, var(--s-ink) 70%, var(--s-brand));
   margin-top: 5px;
   white-space: nowrap;
 }

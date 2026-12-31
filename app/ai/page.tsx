@@ -39,6 +39,13 @@ export default function AiPage() {
   return (
     <main style={{ maxWidth: 720, margin: "0 auto", padding: 24 }}>
       <h1>AI Chat</h1>
+      {!models.length && (
+        <div className="notice-banner">
+          <strong>مدل هوش مصنوعی هنوز متصل نیست.</strong>
+          برای اتصال، یک API کلید در متغیر محیطی تنظیم کنید. در این مرحله از پیش‌نمایش فقط
+          رابط کاربری قابل مشاهده است و بدون پاسخ واقعی.
+        </div>
+      )}
       <select value={selected} onChange={(e) => setSelected(e.target.value)} style={{ width: "100%", marginBottom: 12 }}>
         {models.map((m) => (
           <option key={m.id} value={m.id}>{m.name} ({m.type})</option>

@@ -37,7 +37,7 @@ export async function fetchModels(): Promise<ModelInfo[]> {
     const res = await fetch(`${base}/v1/models`, { headers: { Authorization: `Bearer ${key}` } });
     if (!res.ok) return STATIC_MODELS;
     const data = await res.json();
-    return Array.isArray(data?.data) ? data.data.map((m: any) => ({
+    return Array.isArray(data?.data) ? data.data.map((m: { id: string; name?: string; type?: string; endpoint?: string; provider?: string }) => ({
       id: m.id, name: m.name || m.id, type: m.type || "chat", endpoint: m.endpoint || "", provider: m.provider || "",
     })) : STATIC_MODELS;
   } catch {

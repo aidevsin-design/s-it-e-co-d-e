@@ -98,6 +98,7 @@ html {
 
 html {
   font-family: var(--font-sans);
+  overflow-x: clip;
 }
 
 body {

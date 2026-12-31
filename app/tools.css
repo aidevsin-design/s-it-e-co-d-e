@@ -875,6 +875,26 @@
   background: var(--s-brand-soft);
   color: var(--s-brand-strong);
 }
+.tl-card-thumb {
+  display: block;
+  width: 100%;
+  height: 120px;
+  overflow: hidden;
+  background: #0f172a;
+}
+.tl-card-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transition: transform 0.35s ease;
+}
+.tl-card.is-soon:hover .tl-card-thumb img {
+  transform: scale(1.06);
+}
+.tl-card.is-soon .tl-card-icon {
+  display: none;
+}
 .tl-tag {
   padding: 5px 10px;
   border-radius: 999px;
