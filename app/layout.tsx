@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import "@fontsource-variable/vazirmatn";
 import "@fontsource-variable/jetbrains-mono";
 import "./globals.css";
+import "./effects.css";
 import "./storefront.css";
 import "./header.css";
 import "./header-parts.css";
@@ -17,6 +18,7 @@ import { readHeaderConfig } from "@/lib/header-store";
 import { getCurrentUser } from "@/lib/auth/users";
 import { getStorefrontSnapshot } from "@/lib/repositories/catalog";
 import { StoreProvider } from "@/components/providers/StoreProvider";
+import LumiPet from "@/components/lumi-pet/LumiPet";
 
 export const metadata: Metadata = {
   title: {
@@ -58,6 +60,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           initialCategories={catalog.categories}
         >
           {children}
+          <LumiPet />
         </StoreProvider>
       </body>
     </html>

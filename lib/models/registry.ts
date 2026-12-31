@@ -22,6 +22,13 @@ export const STATIC_MODELS: ModelInfo[] = [
   { id: "text-embedding-3-small", name: "text-embedding-3-small", type: "embedding", endpoint: "/inference/openai/v1/embeddings", provider: "@ai-sdk/openai-compatible" },
 ];
 
+export const FREE_MODEL_IDS = new Set([
+  "big-pickle", "crux-alpha-free", "muse-ember-1.1-free", "tidepool-alpha-free",
+  "iceman-free", "deepseek-v4.1-flash-free", "flint-v1.1-free", "hy4-flash-free",
+  "mimo-v2.6-flash-free", "nemotron-3.5-lightning-free", "nemotron-3.5-super-vl-free",
+  "jev-1.13-free",
+]);
+
 export async function fetchModels(): Promise<ModelInfo[]> {
   const base = process.env.OPENCODE_INFERENCE_BASE || "https://opencode.ai/inference";
   const key = process.env.OPENCODE_API_KEY;
@@ -36,4 +43,9 @@ export async function fetchModels(): Promise<ModelInfo[]> {
   } catch {
     return STATIC_MODELS;
   }
+}
+
+export async function getFreeModels(): Promise<ModelInfo[]> {
+  const all = await fetchModels();
+  return all.filter((m) => FREE_MODEL_IDS.has(m.id));
 }

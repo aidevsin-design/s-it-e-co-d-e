@@ -156,3 +156,7 @@ export function moveItem<T>(list: T[], from: number, to: number): T[] {
 export function isPromiseLike<T>(value: unknown): value is PromiseLike<T> {
   return typeof value === "object" && value !== null && "then" in value;
 }
+
+export function last<T>(items: readonly T[]): T | undefined {
+  return items.length ? items[items.length - 1] : undefined;
+}

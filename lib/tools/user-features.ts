@@ -589,6 +589,18 @@ export const USER_FEATURES: ReadonlyArray<UserFeature> = [
     description: "راهنمای ساخت Agentهای مستقل با frontmatter YAML، شرایط فعال‌سازی، طراحی system prompt، انتخاب مدل و رنگ برای پلاگین‌های Claude Code.",
     source: "claude-code",
   },
+  {
+    id: "uf-96",
+    title: "کتابخانهٔ پرامپت‌های کاربردی",
+    description: "مجموعهٔ بزرگی از پرامپت‌های آماده در دسته‌های آموزش، سلامت، برنامه‌نویسی، بازاریابی، نویسندگی، فلسفه و سرگرمی برای استفاده در چت با هوش مصنوعی.",
+    source: "claude-code",
+  },
+  {
+    id: "uf-97",
+    title: "پنل تنظیمات ویژگی‌های چت (TypingMind-style)",
+    description: "سیستم toggle برای کنترل UI چت: سایدبار، جعبه جستجو، پرامپت‌لایبرری، آپلود سند، انتخاب مدل، 에이전트، پروژه، عملیات پیام، TTS، ورود صوتی و محدودیت دسترسی.",
+    source: "claude-code",
+  },
 ];
 export function countUserFeaturesBySource(
   features: ReadonlyArray<UserFeature> = USER_FEATURES,
